@@ -42,9 +42,13 @@ This document describes how fieldsync is meant to work. Parts marked
   only through the repository, so they work the same with or without a
   network. Form input is checked with the same field rules the server
   applies.
-- **Sync worker** *(planned)*: when the device is online, it pushes outbox
-  mutations in batches, then pulls server changes since its last cursor and
-  applies them locally.
+- **Sync client**: framework-free TypeScript behind a `SyncTransport`
+  interface (HTTP in the app, an in-memory server in tests). It pushes outbox
+  mutations in batches, removes acknowledged ones and moves rejected ones to
+  a `rejected_mutations` table, then pulls server changes page by page. Each
+  page is applied in one transaction that also saves the cursor and the
+  clock. The "Sync now" button runs it when `EXPO_PUBLIC_SYNC_URL` is set;
+  automatic background sync is future work.
 
 ### Sync server (`server/`)
 
@@ -102,18 +106,18 @@ In short:
   TypeScript implementations in agreement
   ([ADR 0003](adr/0003-written-protocol-spec-with-shared-test-vectors.md)).
 
-## Conflict resolution (draft)
+## Conflict resolution
 
 Every field change carries a hybrid logical clock (HLC) timestamp. An HLC
 orders events like wall-clock time but stays correct when a device's clock is
 wrong.
 
-| Policy | Used for | Behaviour |
-|---|---|---|
-| Last writer wins, per field | Most fields | The change with the higher HLC wins; other fields of the same record are untouched |
-| Add-wins set | Tags and lists | Additions from both sides are kept |
-| Append-only | Notes | Records are only created, so there is nothing to merge |
-| Review required | Allergies, medications | Both values are kept and the record is flagged for a health worker |
+| Policy | Used for | Behaviour | Status |
+|---|---|---|---|
+| Last writer wins, per field | Most fields | The change with the higher HLC wins; other fields of the same record are untouched | Done (Phase 2) |
+| Immutable / append-only | References, notes | Set when the record is created; updates are rejected | Done (Phase 2) |
+| Review required | Allergies | Both values are kept and the record is flagged for a health worker | Declared; behaves as last writer wins until Phase 3 |
+| Add-wins set | Tags and lists | Additions from both sides are kept | *(planned, Phase 3)* |
 
 ## Failure handling
 
@@ -130,5 +134,5 @@ wrong.
 |---|---|---|
 | Unit | Handlers, configuration, conflict policies, HLC | `go test`, Jest |
 | Integration | Storage, push and pull against a real PostgreSQL (`FIELDSYNC_TEST_DATABASE_URL`, a fresh schema per test) | `go test`, PostgreSQL service in CI |
-| Simulation | Many simulated devices making random offline edits over a flaky network, with a fixed random seed; asserts that every replica converges | *(planned)* |
+| Simulation | Many simulated devices making random offline edits over a flaky network, with a fixed random seed; asserts that every replica converges to the highest-HLC value of every field | In Jest against an in-memory server; a server-backed version is planned for Phase 4 |
 | Load | k6 scenarios with thousands of devices syncing | *(planned)* |

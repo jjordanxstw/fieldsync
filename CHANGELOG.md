@@ -36,3 +36,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   far ahead, and serializes pushes so pull cursors never skip a change.
 - Server: `GET /v1/sync/pull`, which pages through the change log after a
   cursor.
+- App: sync client that pushes the outbox, keeps rejected mutations for
+  review and pulls changes page by page, with a "Sync now" button and a
+  multi-device convergence simulation in the tests.

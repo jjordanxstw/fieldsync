@@ -1,6 +1,6 @@
 # 2. Change-based sync with field-level conflict policies
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 
 ## Context
@@ -51,3 +51,11 @@ design must:
 - The app needs a conflict review screen for review-required fields.
 - The simulation test suite (Phase 4) is the main evidence that the design
   converges.
+
+## Implementation notes
+
+Phase 2 implements this design: the outbox, idempotent push, the change log
+with cursors, and HLCs with a server-side drift bound
+([sync protocol](../sync-protocol.md)). Every field declares its policy;
+last-writer-wins and immutable fields are enforced, while review-required
+fields behave as last-writer-wins until Phase 3 adds the review flow.
