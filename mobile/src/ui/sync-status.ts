@@ -6,7 +6,9 @@ export function describeSyncReport(report: SyncReport): string {
   const parts = [`Synced: ${report.pushed} sent, ${report.pulled} received.`];
   if (report.rejected > 0) {
     parts.push(
-      `${report.rejected} ${report.rejected === 1 ? 'change was' : 'changes were'} rejected and need review.`,
+      report.rejected === 1
+        ? '1 change was rejected and needs review.'
+        : `${report.rejected} changes were rejected and need review.`,
     );
   }
   return parts.join(' ');
