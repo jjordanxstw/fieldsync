@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import type { Patient } from '../domain/types';
+import { PatientForm } from './PatientForm';
+import { useStore } from './store-context';
+import { colors } from './theme';
+
+function describe(patient: Patient): string {
+  return [
+    patient.sex,
+    patient.date_of_birth !== null ? `born ${patient.date_of_birth}` : null,
+    patient.village,
+  ]
+    .filter((part) => part !== null)
+    .join(' · ');
+}
+
+/** Lists the patients stored on this device and registers new ones. */
+export function PatientListScreen() {
+  const { repo } = useStore();
+  const [patients, setPatients] = useState<Patient[] | null>(null);
+  const [pending, setPending] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+
+  // Bumped after every save to load the list again.
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      repo.list('patient', { orderBy: ['family_name', 'given_name'] }),
+      repo.pendingCount(),
+    ]).then(
+      ([list, count]) => {
+        if (!cancelled) {
+          setPatients(list);
+          setPending(count);
+          setLoadError(false);
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setLoadError(true);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [repo, version]);
+
+  if (loadError) {
+    return <Text style={styles.error}>Patients could not be loaded.</Text>;
+  }
+  if (patients === null) {
+    return <Text style={styles.muted}>Loading patients…</Text>;
+  }
+
+  return (
+    <View style={styles.screen}>
+      <Text style={styles.status} accessibilityLiveRegion="polite">
+        {pending === 0
+          ? 'All changes are saved on this device.'
+          : `Saved on this device. ${pending} ${pending === 1 ? 'change is' : 'changes are'} waiting to sync.`}
+      </Text>
+      {adding ? (
+        <PatientForm
+          onCancel={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false);
+            setVersion((v) => v + 1);
+          }}
+        />
+      ) : (
+        <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={styles.add}>
+          <Text style={styles.addText}>Add patient</Text>
+        </Pressable>
+      )}
+      <FlatList
+        data={patients}
+        keyExtractor={(p) => p.id}
+        ListEmptyComponent={<Text style={styles.muted}>No patients yet.</Text>}
+        renderItem={({ item }) => (
+          <View style={styles.row} accessible>
+            <Text style={styles.name}>
+              {item.family_name}, {item.given_name}
+            </Text>
+            <Text style={styles.muted}>{describe(item)}</Text>
+            {item.allergies !== null && item.allergies.length > 0 && (
+              <Text style={styles.allergies}>Allergies: {item.allergies.join(', ')}</Text>
+            )}
+          </View>
+        )}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, gap: 12 },
+  status: { color: colors.muted },
+  add: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.primary,
+    borderRadius: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  addText: { color: colors.onPrimary, fontWeight: '600' },
+  row: {
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    gap: 2,
+  },
+  name: { fontSize: 16, fontWeight: '600', color: colors.text },
+  muted: { color: colors.muted },
+  allergies: { color: colors.warning },
+  error: { color: colors.error },
+});
