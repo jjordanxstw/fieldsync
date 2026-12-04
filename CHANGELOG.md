@@ -44,3 +44,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as an open conflict, conflict resolution as an ordinary mutation, and an
   add-wins set policy for the new `patient.tags` field (ADRs 0007 and 0008),
   with shared merge test vectors.
+- Server: protocol v2 endpoints (`/v2/sync/push`, `/v2/sync/pull`). Pushes
+  detect concurrent edits of review-required fields and keep every
+  competing value as an open conflict, store every conflict with the
+  mutations that opened and closed it, and merge `patient.tags` as an
+  add-wins set. Changes carry the conflicts they changed and the tags their
+  removals cancelled.
+- App: local writes and pulled changes use the same merge rules as the
+  server, the device keeps open conflicts, edits send base clocks and set
+  operations, conflicts can be resolved offline, and rejected changes can be
+  queued again or discarded.
+
+### Removed
+
+- The `/v1/` sync endpoints. Protocol v1 was never released.

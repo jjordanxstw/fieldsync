@@ -375,6 +375,17 @@ set the value with last-writer-wins, as above
 Two values are equal when both are `null`, both are the same string or
 number, or both are sets with the same items in any order.
 
+Collapsing equal values lets two people who made the same edit avoid a
+pointless review. It also makes the outcome depend a little on the order in
+which the server receives writes: a candidate that was collapsed into an
+equal, newer one is later replaced together with it, while the same write
+arriving after that replacement stays as a candidate. Either way no value
+is dropped unseen, because a candidate only disappears for an equal value
+or for a write whose author saw that value. Devices take the server's
+conflicts as they are (see [Applying changes](#applying-changes)), so every
+replica still agrees. When no two writes set the same value, the open
+conflicts do not depend on the order at all.
+
 Every HLC in a base is lower than the write's own HLC, so the candidate
 with the highest HLC is never replaced: the field's value is always the
 newest candidate. The conflict decides what a person must review, not
