@@ -4,6 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Patient } from '../domain/types';
 import { PatientForm } from './PatientForm';
 import { useStore } from './store-context';
+import { describeSyncError, describeSyncReport } from './sync-status';
 import { colors } from './theme';
 
 function describe(patient: Patient): string {
@@ -18,14 +19,31 @@ function describe(patient: Patient): string {
 
 /** Lists the patients stored on this device and registers new ones. */
 export function PatientListScreen() {
-  const { repo } = useStore();
+  const { repo, sync } = useStore();
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [pending, setPending] = useState(0);
   const [adding, setAdding] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
-  // Bumped after every save to load the list again.
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  // Bumped after every save or sync to load the list again.
   const [version, setVersion] = useState(0);
+
+  const syncNow = async () => {
+    if (sync === null) {
+      return;
+    }
+    setSyncing(true);
+    try {
+      setSyncMessage(describeSyncReport(await sync.sync()));
+    } catch (error) {
+      setSyncMessage(describeSyncError(error));
+    } finally {
+      setSyncing(false);
+      setVersion((v) => v + 1);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -65,6 +83,24 @@ export function PatientListScreen() {
           ? 'All changes are saved on this device.'
           : `Saved on this device. ${pending} ${pending === 1 ? 'change is' : 'changes are'} waiting to sync.`}
       </Text>
+      {sync !== null && (
+        <View style={styles.syncRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: syncing }}
+            disabled={syncing}
+            onPress={syncNow}
+            style={styles.syncButton}
+          >
+            <Text>{syncing ? 'Syncing…' : 'Sync now'}</Text>
+          </Pressable>
+          {syncMessage !== null && (
+            <Text style={styles.syncMessage} accessibilityLiveRegion="polite">
+              {syncMessage}
+            </Text>
+          )}
+        </View>
+      )}
       {adding ? (
         <PatientForm
           onCancel={() => setAdding(false)}
@@ -101,6 +137,16 @@ export function PatientListScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, gap: 12 },
   status: { color: colors.muted },
+  syncRow: { gap: 4 },
+  syncButton: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  syncMessage: { color: colors.muted },
   add: {
     alignSelf: 'flex-start',
     backgroundColor: colors.primary,

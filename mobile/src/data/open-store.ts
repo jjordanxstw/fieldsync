@@ -3,6 +3,8 @@ import { getRandomBytes } from 'expo-crypto';
 import { openExpoDatabase } from '../db/expo-database';
 import { migrate } from '../db/migrations';
 import { createIdGenerator } from '../domain/ids';
+import { createHttpTransport } from '../sync/http-transport';
+import { SyncClient } from '../sync/sync-client';
 import { loadDevice } from './device';
 import { Repository } from './repository';
 
@@ -10,16 +12,25 @@ import { Repository } from './repository';
 export interface AppStore {
   repo: Repository;
   deviceId: string;
+  /** Syncs with the server, or `null` if no server is configured. */
+  sync: Pick<SyncClient, 'sync'> | null;
 }
 
 /**
  * Opens the on-device database, applies migrations, restores the device
- * identity and clock, and returns a repository on top.
+ * identity and clock, and returns a repository on top. Sync is enabled when
+ * `syncUrl` (by default the `EXPO_PUBLIC_SYNC_URL` build variable) is set.
  */
-export async function openAppStore(): Promise<AppStore> {
+export async function openAppStore(
+  syncUrl: string | undefined = process.env.EXPO_PUBLIC_SYNC_URL,
+): Promise<AppStore> {
   const db = await openExpoDatabase();
   await migrate(db);
   const newId = createIdGenerator(getRandomBytes);
   const { deviceId, clock } = await loadDevice(db, newId);
-  return { repo: new Repository({ db, clock, newId }), deviceId };
+  const sync =
+    syncUrl === undefined || syncUrl === ''
+      ? null
+      : new SyncClient({ db, clock, deviceId, transport: createHttpTransport(syncUrl) });
+  return { repo: new Repository({ db, clock, newId }), deviceId, sync };
 }
