@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { type AppStore, openAppStore } from './src/data/open-store';
-import { PatientListScreen } from './src/ui/PatientListScreen';
+import { MainScreen } from './src/ui/MainScreen';
 import { StoreProvider } from './src/ui/store-context';
 import { colors } from './src/ui/theme';
 
@@ -50,7 +50,7 @@ export default function App({ openStore = openAppStore }: Props) {
             <Text style={styles.subtitle}>Opening local database…</Text>
           ) : (
             <StoreProvider store={store}>
-              <PatientListScreen />
+              <MainScreen />
             </StoreProvider>
           )}
         </View>

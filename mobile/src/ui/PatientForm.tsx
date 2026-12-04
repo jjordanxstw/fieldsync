@@ -19,6 +19,8 @@ import { colors } from './theme';
 interface Props {
   /** The patient to edit; registers a new patient when absent. */
   patient?: Patient;
+  /** Fields of `patient` with an open conflict. */
+  conflictFields?: readonly string[];
   onSaved: (patient: Patient) => void;
   onCancel: () => void;
 }
@@ -35,8 +37,11 @@ const textFields: { name: TextField; label: string; placeholder?: string }[] = [
   { name: 'tags', label: 'Tags (optional)', placeholder: 'For example follow-up, home-visit' },
 ];
 
+const conflictNote =
+  'Another device changed this at the same time. Review it under conflicts; saving here keeps the conflict open.';
+
 /** Form for registering a new patient or editing one. Saving works offline. */
-export function PatientForm({ patient, onSaved, onCancel }: Props) {
+export function PatientForm({ patient, conflictFields = [], onSaved, onCancel }: Props) {
   const { repo } = useStore();
   const [text, setText] = useState<PatientFormText>(
     patient === undefined ? emptyPatientForm : fromPatient(patient),
@@ -90,7 +95,14 @@ export function PatientForm({ patient, onSaved, onCancel }: Props) {
         {patient === undefined ? 'New patient' : 'Edit patient'}
       </Text>
       {textFields.slice(0, 2).map((f) => (
-        <Field key={f.name} {...f} value={text[f.name]} error={errors[f.name]} onChange={set} />
+        <Field
+          key={f.name}
+          {...f}
+          value={text[f.name]}
+          error={errors[f.name]}
+          note={conflictFields.includes(f.name) ? conflictNote : undefined}
+          onChange={set}
+        />
       ))}
       <Text style={styles.label} nativeID="sex-label">
         Sex
@@ -114,7 +126,14 @@ export function PatientForm({ patient, onSaved, onCancel }: Props) {
       </View>
       {errors.sex !== undefined && <Text style={styles.error}>{errors.sex}</Text>}
       {textFields.slice(2).map((f) => (
-        <Field key={f.name} {...f} value={text[f.name]} error={errors[f.name]} onChange={set} />
+        <Field
+          key={f.name}
+          {...f}
+          value={text[f.name]}
+          error={errors[f.name]}
+          note={conflictFields.includes(f.name) ? conflictNote : undefined}
+          onChange={set}
+        />
       ))}
       {saveError !== null && <Text style={styles.error}>{saveError}</Text>}
       <View style={styles.actions}>
@@ -143,6 +162,7 @@ function Field({
   placeholder,
   value,
   error,
+  note,
   onChange,
 }: {
   name: TextField;
@@ -150,6 +170,8 @@ function Field({
   placeholder?: string;
   value: string;
   error?: string;
+  /** A warning shown under the field. */
+  note?: string;
   onChange: (name: TextField, value: string) => void;
 }) {
   return (
@@ -162,6 +184,7 @@ function Field({
         onChangeText={(v) => onChange(name, v)}
         style={[styles.input, error !== undefined && styles.inputError]}
       />
+      {note !== undefined && <Text style={styles.note}>{note}</Text>}
       {error !== undefined && <Text style={styles.error}>{error}</Text>}
     </View>
   );
@@ -182,6 +205,7 @@ const styles = StyleSheet.create({
   },
   inputError: { borderColor: colors.error },
   error: { color: colors.error },
+  note: { color: colors.warning },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
     borderWidth: 1,
