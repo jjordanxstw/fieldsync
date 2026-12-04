@@ -1,0 +1,79 @@
+import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+
+import { openExpoDatabase, wrapExpoDatabase } from './expo-database';
+
+jest.mock('expo-sqlite', () => ({ openDatabaseAsync: jest.fn() }));
+
+// A stand-in for expo-sqlite's SQLiteDatabase that records calls.
+function fakeDatabase() {
+  const db = {
+    runAsync: jest.fn().mockResolvedValue({ changes: 2, lastInsertRowId: 7 }),
+    getAllAsync: jest.fn().mockResolvedValue([{ id: 'a' }]),
+    getFirstAsync: jest.fn().mockResolvedValue({ id: 'a' }),
+    execAsync: jest.fn().mockResolvedValue(undefined),
+    closeAsync: jest.fn().mockResolvedValue(undefined),
+    withExclusiveTransactionAsync: jest.fn(async (task: (txn: unknown) => Promise<void>) => {
+      await task(db);
+    }),
+  };
+  return db;
+}
+
+describe('wrapExpoDatabase', () => {
+  it('forwards statements with a copy of the parameters', async () => {
+    const fake = fakeDatabase();
+    const db = wrapExpoDatabase(fake as unknown as SQLiteDatabase);
+    const params = ['x', 1] as const;
+
+    expect(await db.run('UPDATE t SET a = ? WHERE b = ?', params)).toEqual({
+      changes: 2,
+      lastInsertRowId: 7,
+    });
+    expect(await db.all('SELECT * FROM t')).toEqual([{ id: 'a' }]);
+    expect(await db.first('SELECT * FROM t WHERE id = ?', ['a'])).toEqual({ id: 'a' });
+    await db.exec('CREATE TABLE t (a TEXT)');
+    await db.close();
+
+    expect(fake.runAsync).toHaveBeenCalledWith('UPDATE t SET a = ? WHERE b = ?', ['x', 1]);
+    expect(fake.runAsync.mock.calls[0][1]).not.toBe(params);
+    expect(fake.getAllAsync).toHaveBeenCalledWith('SELECT * FROM t', []);
+    expect(fake.getFirstAsync).toHaveBeenCalledWith('SELECT * FROM t WHERE id = ?', ['a']);
+    expect(fake.execAsync).toHaveBeenCalledWith('CREATE TABLE t (a TEXT)');
+    expect(fake.closeAsync).toHaveBeenCalled();
+  });
+
+  it('runs transactions on the exclusive connection and returns their result', async () => {
+    const fake = fakeDatabase();
+    const db = wrapExpoDatabase(fake as unknown as SQLiteDatabase);
+
+    const result = await db.transaction(async (tx) => {
+      await tx.run('INSERT INTO t VALUES (?)', ['a']);
+      return 'done';
+    });
+
+    expect(result).toBe('done');
+    expect(fake.withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(fake.runAsync).toHaveBeenCalledWith('INSERT INTO t VALUES (?)', ['a']);
+  });
+
+  it('passes transaction errors through', async () => {
+    const db = wrapExpoDatabase(fakeDatabase() as unknown as SQLiteDatabase);
+    await expect(
+      db.transaction(async () => {
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+  });
+});
+
+describe('openExpoDatabase', () => {
+  it('opens the named database in WAL mode', async () => {
+    const fake = fakeDatabase();
+    jest.mocked(openDatabaseAsync).mockResolvedValue(fake as unknown as SQLiteDatabase);
+
+    await openExpoDatabase();
+
+    expect(openDatabaseAsync).toHaveBeenCalledWith('fieldsync.db');
+    expect(fake.execAsync).toHaveBeenCalledWith('PRAGMA journal_mode = WAL;');
+  });
+});
