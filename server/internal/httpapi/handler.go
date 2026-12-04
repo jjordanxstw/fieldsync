@@ -6,17 +6,22 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 	"github.com/jjordanxstw/fieldsync/server/internal/store"
 )
 
-// SyncStore applies pushed mutations and serves the change log.
-// *store.Store implements it.
+// SyncStore applies pushed mutations, serves the change log and reports
+// whether its database is reachable. *store.Store implements it.
 type SyncStore interface {
 	Push(ctx context.Context, deviceID string, mutations []json.RawMessage) ([]store.PushResult, error)
 	Pull(ctx context.Context, after int64, limit int) (store.PullPage, error)
+	Ping(ctx context.Context) error
 }
+
+// readyTimeout bounds the database check of GET /readyz.
+const readyTimeout = 2 * time.Second
 
 // NewHandler returns the root HTTP handler with every route registered.
 // clock is the server's HLC; it must have a drift bound, which limits how far
@@ -25,6 +30,7 @@ func NewHandler(logger *slog.Logger, sync SyncStore, clock *hlc.Clock) http.Hand
 	api := &api{logger: logger, sync: sync, clock: clock}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", api.handleHealth)
+	mux.HandleFunc("GET /readyz", api.handleReady)
 	mux.HandleFunc("POST /v2/sync/push", api.handlePush)
 	mux.HandleFunc("GET /v2/sync/pull", api.handlePull)
 	return mux
@@ -45,6 +51,24 @@ func (a *api) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	a.writeJSON(w, http.StatusOK, healthResponse{Status: "ok"})
 }
 
+// handleReady reports whether the server can serve sync requests: it pings
+// the database. Load balancers and orchestrators use it to route traffic
+// only to instances that are ready.
+func (a *api) handleReady(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)
+	defer cancel()
+	if a.sync == nil {
+		a.writeError(w, http.StatusServiceUnavailable, codeUnavailable, "no database is configured")
+		return
+	}
+	if err := a.sync.Ping(ctx); err != nil {
+		a.logger.Warn("readiness check failed", "error", err)
+		a.writeError(w, http.StatusServiceUnavailable, codeUnavailable, "the database is not reachable")
+		return
+	}
+	a.writeJSON(w, http.StatusOK, healthResponse{Status: "ready"})
+}
+
 func (a *api) writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -62,6 +86,7 @@ const (
 	codeUnsupportedMediaType = "unsupported_media_type"
 	codeClockDrift           = "clock_drift"
 	codeInternal             = "internal"
+	codeUnavailable          = "unavailable"
 )
 
 type errorBody struct {
