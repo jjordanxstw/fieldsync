@@ -30,7 +30,7 @@ func TestSchemaInvariants(t *testing.T) {
 				t.Errorf("%s.Field(%q) does not return the field", e.Name, f.Name)
 			}
 			switch f.Policy {
-			case PolicyLWW, PolicyImmutable, PolicyReviewRequired:
+			case PolicyLWW, PolicyImmutable, PolicyReviewRequired, PolicyAddWins:
 			default:
 				t.Errorf("%s.%s has unknown policy %q", e.Name, f.Name, f.Policy)
 			}

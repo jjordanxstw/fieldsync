@@ -28,9 +28,13 @@ const (
 	// PolicyImmutable fields are set when a record is created and never
 	// change.
 	PolicyImmutable Policy = "immutable"
-	// PolicyReviewRequired fields behave like PolicyLWW until Phase 3, which
-	// flags concurrent edits for review.
+	// PolicyReviewRequired fields take their value by last-writer-wins, but a
+	// write that did not see the current value opens a conflict that keeps
+	// every competing value until a person resolves it.
 	PolicyReviewRequired Policy = "review_required"
+	// PolicyAddWins applies to TypeStringSet fields. Mutations add and remove
+	// items; an item stays while it has an addition that no removal has seen.
+	PolicyAddWins Policy = "add_wins"
 )
 
 // Field describes one synced field of an entity.
@@ -54,6 +58,12 @@ type Field struct {
 // Immutable reports whether the field can only be set at creation.
 func (f *Field) Immutable() bool {
 	return f.Policy == PolicyImmutable
+}
+
+// HasBase reports whether a mutation may name the writes it replaces for
+// this field (docs/sync-protocol.md#base-clocks).
+func (f *Field) HasBase() bool {
+	return f.Policy == PolicyReviewRequired || f.Policy == PolicyAddWins
 }
 
 // Entity describes a synced entity type.
@@ -110,6 +120,7 @@ var entityList = []*Entity{
 			stringField("phone", false, 30, PolicyLWW),
 			stringField("village", false, 100, PolicyLWW),
 			{Name: "allergies", Type: TypeStringSet, Policy: PolicyReviewRequired},
+			{Name: "tags", Type: TypeStringSet, Policy: PolicyAddWins},
 		},
 	},
 	{
