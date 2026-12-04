@@ -14,3 +14,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Expo (React Native, TypeScript) app skeleton with ESLint, Prettier and Jest.
 - CI workflows for the server and the mobile app, plus Dependabot.
 - README, architecture overview, decision records and contributing guide.
+- Sync protocol v1 specification (`docs/sync-protocol.md`) with shared HLC
+  and mutation validation test vectors in `testdata/`.
