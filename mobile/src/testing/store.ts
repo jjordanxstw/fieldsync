@@ -29,6 +29,8 @@ export interface TestStore {
   repo: Repository;
   /** Sync is off unless a test sets it. */
   sync: { sync(): Promise<{ pushed: number; rejected: number; pulled: number }> } | null;
+  /** Automatic sync is off unless a test sets it. */
+  autoSyncIntervalMs?: number;
   clock: HybridLogicalClock;
   deviceId: string;
   /** Physical time seen by the clock; tests may change it. */

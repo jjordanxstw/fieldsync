@@ -61,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of competing sets.
 - App: a review screen for changes the server rejected, which can be sent
   again or discarded.
+- App: automatic sync every minute while the app is in the foreground, and
+  when it returns to the foreground.
 - Server: `GET /readyz`, which answers 503 when the database cannot be
   reached, for load balancers and orchestrators.
 

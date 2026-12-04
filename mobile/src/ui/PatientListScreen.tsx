@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Patient } from '../domain/types';
+import { startAutoSync } from '../sync/auto-sync';
 import { PatientForm } from './PatientForm';
 import { fieldLabel } from './review-labels';
 import { useStore } from './store-context';
@@ -25,7 +26,7 @@ interface Props {
 
 /** Lists the patients stored on this device, and registers and edits them. */
 export function PatientListScreen({ onReviewConflicts, onReviewRejected }: Props) {
-  const { repo, sync } = useStore();
+  const { repo, sync, autoSyncIntervalMs } = useStore();
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [pending, setPending] = useState(0);
   // Fields with an open conflict, by patient ID.
@@ -54,6 +55,31 @@ export function PatientListScreen({ onReviewConflicts, onReviewRejected }: Props
       setVersion((v) => v + 1);
     }
   };
+
+  // Sync on its own while the app is in the foreground, and as soon as it
+  // comes back to the foreground.
+  useEffect(() => {
+    if (sync === null || autoSyncIntervalMs === undefined) {
+      return;
+    }
+    return startAutoSync({
+      sync: () => sync.sync(),
+      intervalMs: autoSyncIntervalMs,
+      active: AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
+      subscribe: (listener) => {
+        const subscription = AppState.addEventListener('change', (state) =>
+          listener(state === 'active'),
+        );
+        return () => subscription.remove();
+      },
+      onResult: (result) => {
+        setSyncMessage(
+          result.ok ? describeSyncReport(result.report) : describeSyncError(result.error),
+        );
+        setVersion((v) => v + 1);
+      },
+    });
+  }, [sync, autoSyncIntervalMs]);
 
   useEffect(() => {
     let cancelled = false;

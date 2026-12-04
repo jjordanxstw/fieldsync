@@ -55,8 +55,11 @@ This document describes how fieldsync is meant to work. Parts marked
   mutations in batches, removes acknowledged ones and moves rejected ones to
   a `rejected_mutations` table, then pulls server changes page by page. Each
   page is applied in one transaction that also saves the cursor and the
-  clock; pulled conflict states replace the local ones. The "Sync now" button runs it when `EXPO_PUBLIC_SYNC_URL` is set;
-  automatic background sync is future work.
+  clock; pulled conflict states replace the local ones. When
+  `EXPO_PUBLIC_SYNC_URL` is set, the app syncs every minute while it is in
+  the foreground and as soon as it returns to the foreground, and the "Sync
+  now" button runs a sync at once. Syncing while the app is closed (OS
+  background tasks) is future work.
 
 ### Sync server (`server/`)
 
