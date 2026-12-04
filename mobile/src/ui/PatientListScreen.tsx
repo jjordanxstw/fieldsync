@@ -3,6 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Patient } from '../domain/types';
 import { PatientForm } from './PatientForm';
+import { fieldLabel } from './review-labels';
 import { useStore } from './store-context';
 import { describeSyncError, describeSyncReport } from './sync-status';
 import { colors } from './theme';
@@ -17,12 +18,21 @@ function describe(patient: Patient): string {
     .join(' · ');
 }
 
-/** Lists the patients stored on this device and registers new ones. */
-export function PatientListScreen() {
+interface Props {
+  onReviewConflicts?: () => void;
+  onReviewRejected?: () => void;
+}
+
+/** Lists the patients stored on this device, and registers and edits them. */
+export function PatientListScreen({ onReviewConflicts, onReviewRejected }: Props) {
   const { repo, sync } = useStore();
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [pending, setPending] = useState(0);
+  // Fields with an open conflict, by patient ID.
+  const [conflicts, setConflicts] = useState<Map<string, string[]>>(new Map());
+  const [rejected, setRejected] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Patient | null>(null);
   const [loadError, setLoadError] = useState(false);
 
   const [syncing, setSyncing] = useState(false);
@@ -50,11 +60,19 @@ export function PatientListScreen() {
     Promise.all([
       repo.list('patient', { orderBy: ['family_name', 'given_name'] }),
       repo.pendingCount(),
+      repo.conflicts(),
+      repo.rejectedCount(),
     ]).then(
-      ([list, count]) => {
+      ([list, count, open, rejectedCount]) => {
         if (!cancelled) {
+          const byPatient = new Map<string, string[]>();
+          for (const c of open) {
+            byPatient.set(c.entityId, [...(byPatient.get(c.entityId) ?? []), c.field]);
+          }
           setPatients(list);
           setPending(count);
+          setConflicts(byPatient);
+          setRejected(rejectedCount);
           setLoadError(false);
         }
       },
@@ -101,11 +119,38 @@ export function PatientListScreen() {
           )}
         </View>
       )}
-      {adding ? (
+      {conflicts.size > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onReviewConflicts}
+          style={[styles.syncButton, styles.attention]}
+        >
+          <Text style={styles.attentionText}>
+            Review conflicts ({[...conflicts.values()].flat().length})
+          </Text>
+        </Pressable>
+      )}
+      {rejected > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onReviewRejected}
+          style={[styles.syncButton, styles.attention]}
+        >
+          <Text style={styles.attentionText}>Rejected changes ({rejected})</Text>
+        </Pressable>
+      )}
+      {adding || editing !== null ? (
         <PatientForm
-          onCancel={() => setAdding(false)}
+          key={editing?.id ?? 'new'}
+          patient={editing ?? undefined}
+          conflictFields={editing === null ? [] : (conflicts.get(editing.id) ?? [])}
+          onCancel={() => {
+            setAdding(false);
+            setEditing(null);
+          }}
           onSaved={() => {
             setAdding(false);
+            setEditing(null);
             setVersion((v) => v + 1);
           }}
         />
@@ -119,7 +164,15 @@ export function PatientListScreen() {
         keyExtractor={(p) => p.id}
         ListEmptyComponent={<Text style={styles.muted}>No patients yet.</Text>}
         renderItem={({ item }) => (
-          <View style={styles.row} accessible>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Opens the patient for editing"
+            onPress={() => {
+              setAdding(false);
+              setEditing(item);
+            }}
+            style={styles.row}
+          >
             <Text style={styles.name}>
               {item.family_name}, {item.given_name}
             </Text>
@@ -127,7 +180,13 @@ export function PatientListScreen() {
             {item.allergies !== null && item.allergies.length > 0 && (
               <Text style={styles.allergies}>Allergies: {item.allergies.join(', ')}</Text>
             )}
-          </View>
+            {item.tags.length > 0 && <Text style={styles.muted}>Tags: {item.tags.join(', ')}</Text>}
+            {conflicts.has(item.id) && (
+              <Text style={styles.attentionText}>
+                Needs review: {conflicts.get(item.id)!.map(fieldLabel).join(', ')}
+              </Text>
+            )}
+          </Pressable>
         )}
       />
     </View>
@@ -147,6 +206,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   syncMessage: { color: colors.muted },
+  attention: { borderColor: colors.warning },
+  attentionText: { color: colors.warning, fontWeight: '600' },
   add: {
     alignSelf: 'flex-start',
     backgroundColor: colors.primary,

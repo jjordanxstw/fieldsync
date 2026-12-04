@@ -41,10 +41,15 @@ This document describes how fieldsync is meant to work. Parts marked
   review-required edits and the set operations of tag edits. The device ID
   and the last HLC are saved in `sync_state`, so the clock never repeats a
   timestamp after a restart.
-- **Screens**: a patient list and a registration form. They read and write
-  only through the repository, so they work the same with or without a
-  network. Form input is checked with the same field rules the server
-  applies.
+- **Screens**: a patient list, a form that registers and edits patients,
+  a conflict review screen and a review screen for rejected changes. They
+  read and write only through the repository, so they work the same with or
+  without a network. Form input is checked with the same field rules the
+  server applies, and an edit only sends the fields whose text changed.
+  The conflict screen shows each competing value with the device and time
+  it came from; keeping one (or every item of competing sets) writes the
+  resolution at once, offline. A small state switch moves between screens
+  ([ADR 0009](adr/0009-switch-screens-with-state-until-routes-are-needed.md)).
 - **Sync client**: framework-free TypeScript behind a `SyncTransport`
   interface (HTTP in the app, an in-memory server in tests). It pushes outbox
   mutations in batches, removes acknowledged ones and moves rejected ones to
@@ -122,7 +127,7 @@ wrong.
 |---|---|---|---|
 | Last writer wins, per field | Most fields | The change with the higher HLC wins; other fields of the same record are untouched | Done (Phase 2) |
 | Immutable / append-only | References, notes | Set when the record is created; updates are rejected | Done (Phase 2) |
-| Review required | Allergies | A write made without seeing the current value opens a conflict that keeps every competing value until a health worker picks one; the newest value is shown meanwhile ([ADR 0007](adr/0007-detect-concurrent-edits-with-base-clocks.md)) | Done (Phase 3); review screen in progress |
+| Review required | Allergies | A write made without seeing the current value opens a conflict that keeps every competing value until a health worker picks one; the newest value is shown meanwhile ([ADR 0007](adr/0007-detect-concurrent-edits-with-base-clocks.md)) | Done (Phase 3) |
 | Add-wins set | Patient tags | Additions from every device are kept; a removal only cancels the additions its writer had seen ([ADR 0008](adr/0008-add-wins-sets-for-patient-tags.md)) | Done (Phase 3) |
 
 ## Failure handling

@@ -1,9 +1,12 @@
+import type { Patient } from '../domain/types';
 import {
   emptyPatientForm,
+  fromPatient,
   messageFor,
   parseAllergies,
   type PatientFormText,
   toPatientInput,
+  toPatientUpdate,
 } from './patient-form-values';
 
 const filled: PatientFormText = {
@@ -57,5 +60,73 @@ describe('messageFor', () => {
     expect(messageFor('phone')).toBe('Use up to 30 characters.');
     expect(messageFor('unknown')).toBe('Check this value.');
     expect(messageFor(undefined)).toBe('Check this value.');
+  });
+});
+
+const stored: Patient = {
+  id: '01a23e22-d580-7000-8000-000000000001',
+  given_name: 'Amara',
+  family_name: 'Okafor',
+  sex: 'female',
+  date_of_birth: '1990-05-17',
+  phone: null,
+  village: 'Riverside',
+  allergies: [],
+  tags: ['follow-up'],
+};
+
+describe('tags', () => {
+  it('are parsed like allergies and checked with the set rules', () => {
+    expect(toPatientInput({ ...filled, tags: 'follow-up, home-visit, follow-up' })).toMatchObject({
+      ok: true,
+      input: { tags: ['follow-up', 'home-visit'] },
+    });
+    expect(toPatientInput({ ...filled, tags: 'x'.repeat(101) })).toEqual({
+      ok: false,
+      errors: { tags: 'List up to 50 tags, each up to 100 characters.' },
+    });
+  });
+});
+
+describe('fromPatient', () => {
+  it('shows stored values as form text', () => {
+    expect(fromPatient(stored)).toEqual({
+      given_name: 'Amara',
+      family_name: 'Okafor',
+      sex: 'female',
+      date_of_birth: '1990-05-17',
+      village: 'Riverside',
+      phone: '',
+      allergies: '',
+      tags: 'follow-up',
+    });
+  });
+});
+
+describe('toPatientUpdate', () => {
+  it('sends nothing when nothing was edited', () => {
+    expect(toPatientUpdate(fromPatient(stored), stored)).toEqual({ ok: true, input: {} });
+  });
+
+  it('never rewrites an untouched empty allergy list', () => {
+    // [] and null both show as empty text; editing another field must not
+    // turn "no known allergies" into "not recorded".
+    const text = { ...fromPatient(stored), village: 'Hilltop' };
+    expect(toPatientUpdate(text, stored)).toEqual({ ok: true, input: { village: 'Hilltop' } });
+  });
+
+  it('clears optional fields and removes every tag when their text is emptied', () => {
+    const text = { ...fromPatient(stored), village: ' ', date_of_birth: '', tags: '' };
+    expect(toPatientUpdate(text, stored)).toEqual({
+      ok: true,
+      input: { village: null, date_of_birth: null, tags: [] },
+    });
+  });
+
+  it('reports invalid values', () => {
+    expect(toPatientUpdate({ ...fromPatient(stored), given_name: ' ' }, stored)).toEqual({
+      ok: false,
+      errors: { given_name: 'Enter a given name (up to 100 characters).' },
+    });
   });
 });

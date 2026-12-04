@@ -95,6 +95,47 @@ describe('App', () => {
     expect(await store.repo.pendingCount()).toBe(0);
   });
 
+  it('edits a patient and adds tags', async () => {
+    await store.repo.create('patient', {
+      given_name: 'Amara',
+      family_name: 'Okafor',
+      sex: 'female',
+      allergies: ['penicillin'],
+    });
+    await renderApp();
+
+    await fireEvent.press(await screen.findByText('Okafor, Amara'));
+    expect(screen.getByText('Edit patient')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Allergies (optional)').props.value).toBe('penicillin');
+    await fireEvent.changeText(screen.getByLabelText('Village (optional)'), 'Riverside');
+    await fireEvent.changeText(screen.getByLabelText('Tags (optional)'), 'follow-up, home-visit');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Tags: follow-up, home-visit')).toBeOnTheScreen();
+    expect(screen.getByText('female · Riverside')).toBeOnTheScreen();
+    const entries = await peekOutbox(store.db, 10);
+    expect(entries[entries.length - 1].mutation.fields).toEqual({
+      village: 'Riverside',
+      tags: { add: ['follow-up', 'home-visit'] },
+    });
+  });
+
+  it('leaves a patient unchanged when editing is cancelled', async () => {
+    await store.repo.create('patient', {
+      given_name: 'Amara',
+      family_name: 'Okafor',
+      sex: 'female',
+    });
+    await renderApp();
+
+    await fireEvent.press(await screen.findByText('Okafor, Amara'));
+    await fireEvent.changeText(screen.getByLabelText('Given name'), 'Ama');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByText('Okafor, Amara')).toBeOnTheScreen();
+    expect(await store.repo.pendingCount()).toBe(1);
+  });
+
   it('hides the sync button when no server is configured', async () => {
     await renderApp();
     await screen.findByText('No patients yet.');
