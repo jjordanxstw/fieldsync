@@ -11,9 +11,11 @@ import (
 	"github.com/jjordanxstw/fieldsync/server/internal/store"
 )
 
-// SyncStore applies pushed mutations. *store.Store implements it.
+// SyncStore applies pushed mutations and serves the change log.
+// *store.Store implements it.
 type SyncStore interface {
 	Push(ctx context.Context, deviceID string, mutations []json.RawMessage) ([]store.PushResult, error)
+	Pull(ctx context.Context, after int64, limit int) (store.PullPage, error)
 }
 
 // NewHandler returns the root HTTP handler with every route registered.
@@ -24,6 +26,7 @@ func NewHandler(logger *slog.Logger, sync SyncStore, clock *hlc.Clock) http.Hand
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", api.handleHealth)
 	mux.HandleFunc("POST /v1/sync/push", api.handlePush)
+	mux.HandleFunc("GET /v1/sync/pull", api.handlePull)
 	return mux
 }
 
@@ -53,6 +56,8 @@ func (a *api) writeJSON(w http.ResponseWriter, status int, body any) {
 // Request-level error codes from docs/sync-protocol.md#errors.
 const (
 	codeInvalidRequest       = "invalid_request"
+	codeInvalidCursor        = "invalid_cursor"
+	codeInvalidLimit         = "invalid_limit"
 	codePayloadTooLarge      = "payload_too_large"
 	codeUnsupportedMediaType = "unsupported_media_type"
 	codeClockDrift           = "clock_drift"
