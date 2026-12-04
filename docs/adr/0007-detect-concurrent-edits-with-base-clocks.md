@@ -93,9 +93,13 @@ The solution has to:
 - Clients must send correct bases. A wrong base can only cause extra
   conflicts or close one the user meant to resolve anyway, never lose a
   value without a candidate having been shown.
-- Collapsing equal values avoids reviews for identical edits, at the cost
-  of a rare extra conflict when a device's base names a candidate that was
-  collapsed into an equal, newer one.
+- Collapsing equal values avoids reviews for identical edits. The price is
+  that which candidates remain can depend on the order in which the server
+  receives writes, when two of them set the same value. No value is dropped
+  unseen either way, and devices adopt the server's decision, so replicas
+  still agree. Without equal values the rule is a plain multi-value
+  register and independent of order; a property test in
+  `server/internal/domain` checks that over random histories.
 - A device that edits a field during a sync may briefly show the server's
   older conflict state until its next sync.
 - The app needs a review screen that lists open conflicts and writes the

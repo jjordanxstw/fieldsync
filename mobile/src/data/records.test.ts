@@ -2,7 +2,19 @@ import type { SqlDatabase } from '../db/database';
 import { migrate } from '../db/migrations';
 import { entity } from '../domain/schema';
 import { openNodeDatabase } from '../testing/node-database';
-import { applyFields, decodeColumn, encodeColumn, readRecord } from './records';
+import type { FieldValue } from '../domain/types';
+import { applyWriteToRecord, decodeColumn, encodeColumn, readRecord } from './records';
+
+/** Applies a plain write and returns the fields that won. */
+async function applyFields(
+  db: SqlDatabase,
+  name: 'patient' | 'vitals',
+  id: string,
+  fields: Record<string, FieldValue>,
+  hlc: string,
+): Promise<Record<string, unknown>> {
+  return (await applyWriteToRecord(db, name, id, { hlc, fields })).fields;
+}
 
 const id = '01a23e22-d580-7000-8000-000000000001';
 const older = '1796342400000:00000:device-a';

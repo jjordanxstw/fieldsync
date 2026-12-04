@@ -60,8 +60,9 @@ describe('migrate', () => {
           notnull: 0,
         });
       }
-      // Every column is either a schema field or one of the two system columns.
-      expect(columns).toHaveLength(entity.fields.length + 2);
+      expect(byName.get('item_tags')).toMatchObject({ type: 'TEXT', notnull: 1 });
+      // Every column is either a schema field or one of the three system columns.
+      expect(columns).toHaveLength(entity.fields.length + 3);
     }
   });
 

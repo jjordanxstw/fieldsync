@@ -1,12 +1,13 @@
 /**
  * An in-memory server that follows docs/sync-protocol.md closely enough for
  * client tests: it deduplicates mutation IDs, validates mutations, runs the
- * server-side checks, applies field-level last-writer-wins and keeps a change
- * log with cursors. The real server is tested against PostgreSQL in Go.
+ * server-side checks, merges writes with the same rules as the real server
+ * (conflicts and add-wins sets included) and keeps a change log with
+ * cursors. The real server is tested against PostgreSQL in Go.
  */
-import { applyLww, type FieldClocks } from '../domain/lww';
-import { lookupEntity } from '../domain/schema';
-import type { Change, FieldValue, Mutation } from '../domain/types';
+import { applyWrite, emptyState, isEmptyEffect, type RecordState } from '../domain/merge';
+import { entity as entityDef, lookupEntity } from '../domain/schema';
+import type { Candidate, Change, FieldValue, Mutation } from '../domain/types';
 import { type ValidationError, validateMutation } from '../domain/validation';
 import { HybridLogicalClock, parseHlc } from '../sync/hlc';
 import type {
@@ -17,15 +18,10 @@ import type {
   SyncTransport,
 } from '../sync/transport';
 
-interface StoredRecord {
-  values: Record<string, FieldValue>;
-  clocks: FieldClocks;
-}
-
 export class FakeSyncServer implements SyncTransport {
   /** The change log; index + 1 is the sequence number. */
   readonly log: Change[] = [];
-  readonly records = new Map<string, StoredRecord>();
+  readonly records = new Map<string, RecordState>();
   /** Every mutation applied, in the order it arrived. */
   readonly appliedMutations: Mutation[] = [];
   pushCount = 0;
@@ -71,6 +67,18 @@ export class FakeSyncServer implements SyncTransport {
     return out;
   }
 
+  /** The open conflicts of every record of an entity, keyed by ID. */
+  conflictSnapshot(entity: string): Map<string, Record<string, Candidate[]>> {
+    const out = new Map<string, Record<string, Candidate[]>>();
+    for (const [key, record] of this.records) {
+      const [name, id] = key.split('/');
+      if (name === entity && Object.keys(record.conflicts).length > 0) {
+        out.set(id, record.conflicts);
+      }
+    }
+    return out;
+  }
+
   private pushOne(deviceId: string, raw: unknown): PushResultItem {
     const id = (raw as { id?: unknown })?.id;
     const mutationId = typeof id === 'string' ? id : undefined;
@@ -109,20 +117,21 @@ export class FakeSyncServer implements SyncTransport {
       }
     }
 
-    const record = existing ?? { values: {}, clocks: {} };
-    const won = applyLww(record.clocks, m.fields, m.hlc);
-    Object.assign(record.values, won);
+    const record = existing ?? emptyState();
+    const effect = applyWrite(entityDef(m.entity), record, m);
     this.records.set(key, record);
     this.applied.add(m.id);
     this.appliedMutations.push(m);
-    if (Object.keys(won).length > 0) {
+    if (!isEmptyEffect(effect)) {
       this.log.push({
         mutation_id: m.id,
         entity: m.entity,
         entity_id: m.entity_id,
         op: m.op,
         hlc: m.hlc,
-        fields: won,
+        fields: effect.fields,
+        ...(Object.keys(effect.base).length > 0 ? { base: effect.base } : {}),
+        ...(Object.keys(effect.conflicts).length > 0 ? { conflicts: effect.conflicts } : {}),
       });
     }
     return { mutation_id: m.id, status: 'applied' };

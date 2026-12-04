@@ -29,9 +29,11 @@ type change struct {
 	Op         string          `json:"op"`
 	HLC        string          `json:"hlc"`
 	Fields     json.RawMessage `json:"fields"`
+	Base       json.RawMessage `json:"base,omitempty"`
+	Conflicts  json.RawMessage `json:"conflicts,omitempty"`
 }
 
-// handlePull implements GET /v1/sync/pull.
+// handlePull implements GET /v2/sync/pull.
 func (a *api) handlePull(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	cursor := query.Get("cursor")
@@ -68,7 +70,10 @@ func (a *api) handlePull(w http.ResponseWriter, r *http.Request) {
 		ServerHLC:  a.serverHLC(),
 	}
 	for i, c := range page.Changes {
-		resp.Changes[i] = change{MutationID: c.MutationID, Entity: c.Entity, EntityID: c.EntityID, Op: c.Op, HLC: c.HLC, Fields: c.Fields}
+		resp.Changes[i] = change{
+			MutationID: c.MutationID, Entity: c.Entity, EntityID: c.EntityID, Op: c.Op, HLC: c.HLC,
+			Fields: c.Fields, Base: c.Base, Conflicts: c.Conflicts,
+		}
 	}
 	if n := len(page.Changes); n > 0 {
 		resp.NextCursor = strconv.FormatInt(page.Changes[n-1].Seq, 10)

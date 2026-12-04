@@ -25,8 +25,8 @@ func NewHandler(logger *slog.Logger, sync SyncStore, clock *hlc.Clock) http.Hand
 	api := &api{logger: logger, sync: sync, clock: clock}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", api.handleHealth)
-	mux.HandleFunc("POST /v1/sync/push", api.handlePush)
-	mux.HandleFunc("GET /v1/sync/pull", api.handlePull)
+	mux.HandleFunc("POST /v2/sync/push", api.handlePush)
+	mux.HandleFunc("GET /v2/sync/pull", api.handlePull)
 	return mux
 }
 

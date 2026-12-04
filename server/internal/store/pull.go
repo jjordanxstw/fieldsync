@@ -21,8 +21,14 @@ type Change struct {
 	EntityID   string
 	Op         string
 	HLC        string
-	// Fields holds the fields that won, as a JSON object.
+	// Fields holds what the mutation changed, as a JSON object.
 	Fields json.RawMessage
+	// Base holds the addition tags that removals cancelled, as a JSON
+	// object, or nil.
+	Base json.RawMessage
+	// Conflicts holds the conflicts the mutation opened, changed or closed,
+	// as a JSON object, or nil.
+	Conflicts json.RawMessage
 }
 
 // PullPage is one page of the change log.
@@ -39,7 +45,7 @@ func (s *Store) Pull(ctx context.Context, after int64, limit int) (PullPage, err
 		return PullPage{}, fmt.Errorf("store: invalid pull range after=%d limit=%d", after, limit)
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT seq, mutation_id::text, entity, entity_id::text, op, hlc, fields
+		SELECT seq, mutation_id::text, entity, entity_id::text, op, hlc, fields, base, conflicts
 		FROM changes WHERE seq > $1 ORDER BY seq LIMIT $2`, after, limit+1)
 	if err != nil {
 		return PullPage{}, fmt.Errorf("read changes: %w", err)
@@ -49,9 +55,11 @@ func (s *Store) Pull(ctx context.Context, after int64, limit int) (PullPage, err
 	page := PullPage{Changes: make([]Change, 0, limit)}
 	for rows.Next() {
 		var c Change
-		if err := rows.Scan(&c.Seq, &c.MutationID, &c.Entity, &c.EntityID, &c.Op, &c.HLC, &c.Fields); err != nil {
+		var base, conflicts []byte
+		if err := rows.Scan(&c.Seq, &c.MutationID, &c.Entity, &c.EntityID, &c.Op, &c.HLC, &c.Fields, &base, &conflicts); err != nil {
 			return PullPage{}, fmt.Errorf("read change: %w", err)
 		}
+		c.Base, c.Conflicts = base, conflicts
 		if len(page.Changes) == limit {
 			page.HasMore = true
 			break

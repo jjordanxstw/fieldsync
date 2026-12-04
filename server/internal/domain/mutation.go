@@ -64,9 +64,21 @@ type Mutation struct {
 	Op       Op
 	HLC      hlc.Timestamp
 	// Fields maps field names to normalized values: nil, string, int64,
-	// float64 or []string, depending on the field type.
+	// float64 or []string, depending on the field type. PolicyAddWins fields
+	// hold a SetOp.
 	Fields map[string]any
+	// Base maps review_required and add_wins fields to the HLCs of the
+	// writes this one replaces. A missing entry means none.
+	Base map[string][]hlc.Timestamp
 }
+
+// Write returns the mutation as a write to merge into its record.
+func (m *Mutation) Write() Write {
+	return Write{HLC: m.HLC, Fields: m.Fields, Base: m.Base}
+}
+
+// Limit on the HLCs in one base entry.
+const maxBaseHLCs = 100
 
 // FieldNames returns the names of the mutation's fields in schema order.
 func (m *Mutation) FieldNames() []string {
@@ -79,7 +91,7 @@ func (m *Mutation) FieldNames() []string {
 	return names
 }
 
-var mutationMembers = []string{"entity", "entity_id", "fields", "hlc", "id", "op"}
+var mutationMembers = []string{"base", "entity", "entity_id", "fields", "hlc", "id", "op"}
 
 // MutationID returns the mutation ID of an unvalidated mutation, if it has a
 // valid one. The server uses it to detect duplicates before validation.
@@ -166,7 +178,7 @@ func parseMutation(raw []byte) (Mutation, *ValidationError) {
 		if m.Op == OpUpdate && f.Immutable() {
 			return Mutation{}, invalid(CodeImmutableField, name, "can only be set when the record is created")
 		}
-		value, verr := parseValue(f, fields[name])
+		value, verr := parseValue(f, fields[name], m.Op)
 		if verr != nil {
 			return Mutation{}, verr
 		}
@@ -179,7 +191,59 @@ func parseMutation(raw []byte) (Mutation, *ValidationError) {
 			}
 		}
 	}
+	if raw, ok := members["base"]; ok {
+		base, verr := parseBase(&m, raw)
+		if verr != nil {
+			return Mutation{}, verr
+		}
+		m.Base = base
+	}
 	return m, nil
+}
+
+// parseBase validates the base member of m (docs/sync-protocol.md#validation,
+// step 11). Every error names the base member.
+func parseBase(m *Mutation, raw json.RawMessage) (map[string][]hlc.Timestamp, *ValidationError) {
+	entries, ok := decodeObject(raw)
+	if !ok {
+		return nil, invalid(CodeInvalidMutation, "base", "must be an object")
+	}
+	base := make(map[string][]hlc.Timestamp, len(entries))
+	for _, name := range sortedKeys(entries) {
+		if m.Op != OpUpdate {
+			return nil, invalid(CodeInvalidMutation, "base", "can only be given in an update")
+		}
+		f, ok := m.Entity.Field(name)
+		if _, set := m.Fields[name]; !ok || !set {
+			return nil, invalid(CodeInvalidMutation, "base", "names %q, which the mutation does not set", name)
+		}
+		if !f.HasBase() {
+			return nil, invalid(CodeInvalidMutation, "base", "names %q, whose policy %s has no base", name, f.Policy)
+		}
+		items, ok := decodeStringList(entries[name])
+		if !ok {
+			return nil, invalid(CodeInvalidMutation, "base", "must map %q to a list of HLCs", name)
+		}
+		if len(items) > maxBaseHLCs {
+			return nil, invalid(CodeInvalidMutation, "base", "lists more than %d HLCs for %q", maxBaseHLCs, name)
+		}
+		clocks := make([]hlc.Timestamp, 0, len(items))
+		for _, s := range items {
+			ts, err := hlc.Parse(s)
+			if err != nil {
+				return nil, invalid(CodeInvalidMutation, "base", "%q is not an HLC timestamp", s)
+			}
+			if slices.Contains(clocks, ts) {
+				return nil, invalid(CodeInvalidMutation, "base", "lists %s more than once for %q", s, name)
+			}
+			if !m.HLC.After(ts) {
+				return nil, invalid(CodeInvalidMutation, "base", "%s is not before the mutation's hlc", s)
+			}
+			clocks = append(clocks, ts)
+		}
+		base[name] = clocks
+	}
+	return base, nil
 }
 
 // decodeObject decodes a JSON object into its members. JSON null is not an
@@ -194,6 +258,20 @@ func decodeObject(raw []byte) (map[string]json.RawMessage, bool) {
 		return nil, false
 	}
 	return members, true
+}
+
+// decodeStringList decodes a JSON array of strings. JSON null is not an
+// array.
+func decodeStringList(raw json.RawMessage) ([]string, bool) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return nil, false
+	}
+	var items []string
+	if err := json.Unmarshal(trimmed, &items); err != nil {
+		return nil, false
+	}
+	return items, true
 }
 
 // decodeString decodes a JSON string. It reports false for a missing member

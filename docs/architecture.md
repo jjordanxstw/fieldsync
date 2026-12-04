@@ -34,10 +34,13 @@ This document describes how fieldsync is meant to work. Parts marked
 - **Repository layer**: each write validates the mutation with the shared
   protocol rules, updates the local tables and appends the mutation to the
   outbox in the same SQLite transaction, so the two can never disagree. Each
-  row stores the HLC of the write that set each field (`field_hlcs`), and
-  local writes and pulled changes go through the same last-writer-wins
-  function. The device ID and the last HLC are saved in `sync_state`, so the
-  clock never repeats a timestamp after a restart.
+  row stores the HLC of the write that set each field (`field_hlcs`) and the
+  addition tags of add-wins sets (`item_tags`); open conflicts live in a
+  `conflicts` table. Local writes run the same merge function as the server,
+  and the repository adds what only the device knows: the base clocks of
+  review-required edits and the set operations of tag edits. The device ID
+  and the last HLC are saved in `sync_state`, so the clock never repeats a
+  timestamp after a restart.
 - **Screens**: a patient list and a registration form. They read and write
   only through the repository, so they work the same with or without a
   network. Form input is checked with the same field rules the server
@@ -47,28 +50,31 @@ This document describes how fieldsync is meant to work. Parts marked
   mutations in batches, removes acknowledged ones and moves rejected ones to
   a `rejected_mutations` table, then pulls server changes page by page. Each
   page is applied in one transaction that also saves the cursor and the
-  clock. The "Sync now" button runs it when `EXPO_PUBLIC_SYNC_URL` is set;
+  clock; pulled conflict states replace the local ones. The "Sync now" button runs it when `EXPO_PUBLIC_SYNC_URL` is set;
   automatic background sync is future work.
 
 ### Sync server (`server/`)
 
 - **HTTP API**: standard library `net/http` with method-based routing:
-  `GET /healthz`, `POST /v1/sync/push` and `GET /v1/sync/pull`. Request
+  `GET /healthz`, `POST /v2/sync/push` and `GET /v2/sync/pull`. Request
   envelopes, size limits and clock drift are checked before anything is
   applied. Pull pages through the change log with opaque cursors (the
   sequence number of the last change returned).
 - **Mutation applier**: validates mutations, drops duplicates by mutation
-  ID, runs the server-side checks (record exists, references exist), applies
-  field-level last-writer-wins and appends accepted changes to the change
-  log, all in one PostgreSQL transaction. A transaction-level advisory lock
+  ID, runs the server-side checks (record exists, references exist), merges
+  each field with its conflict policy (a pure function in
+  `internal/domain`, shared in behaviour with the app through test vectors)
+  and appends accepted changes to the change log, all in one PostgreSQL
+  transaction. A transaction-level advisory lock
   serializes pushes so the change log commits in sequence order
   ([ADR 0006](adr/0006-serialize-pushes-with-an-advisory-lock.md)).
 - **Storage**: PostgreSQL through pgx, with SQL migrations embedded in the
   binary and applied by goose
   ([ADR 0005](adr/0005-postgresql-access-with-pgx-and-goose-migrations.md)).
   Each entity has a table with typed columns, `NOT NULL` required fields and
-  foreign keys, plus `field_hlcs`; a `mutations` table records applied
-  mutation IDs.
+  foreign keys, plus `field_hlcs` and `item_tags`; a `mutations` table
+  records applied mutation IDs, and a `conflicts` table keeps every conflict,
+  open or closed, with the mutations that opened and closed it.
 - **Change log**: an append-only `changes` table with an increasing sequence
   number. Clients ask for "everything after cursor N".
 
@@ -77,7 +83,7 @@ This document describes how fieldsync is meant to work. Parts marked
 | Entity | Key fields | Notes |
 |---|---|---|
 | Clinic | id, name | Tenant boundary *(planned, Phase 5)* |
-| Patient | id, given_name, family_name, sex, date_of_birth, phone, village, allergies | `allergies` needs review on conflict |
+| Patient | id, given_name, family_name, sex, date_of_birth, phone, village, allergies, tags | `allergies` needs review on conflict; `tags` is an add-wins set |
 | Visit | id, patient_id, visited_at, location, reason | |
 | Vitals | id, visit_id, recorded_at, systolic_mmhg, diastolic_mmhg, pulse_bpm, temperature_c, weight_kg | |
 | Note | id, visit_id, author, body, written_at | Append-only: notes are added, never merged |
@@ -94,12 +100,12 @@ design behind it in
 [ADR 0002](adr/0002-change-based-sync-with-field-level-conflict-policies.md).
 In short:
 
-- **Push** (`POST /v1/sync/push`): the device sends up to 200 outbox
+- **Push** (`POST /v2/sync/push`): the device sends up to 200 outbox
   mutations, oldest first. Each mutation names one record, the fields that
   changed and an HLC timestamp such as
   `1796342400000:00042:01a23e59-c400-7000-8000-00000000000a`. The server
   answers `applied`, `duplicate` or `rejected` for each one.
-- **Pull** (`GET /v1/sync/pull?cursor=...&limit=100`): the device fetches the
+- **Pull** (`GET /v2/sync/pull?cursor=...&limit=100`): the device fetches the
   changes after its cursor, applies them and saves the new cursor in the same
   transaction.
 - Shared test vectors in [`testdata/`](../testdata/) keep the Go and
@@ -116,8 +122,8 @@ wrong.
 |---|---|---|---|
 | Last writer wins, per field | Most fields | The change with the higher HLC wins; other fields of the same record are untouched | Done (Phase 2) |
 | Immutable / append-only | References, notes | Set when the record is created; updates are rejected | Done (Phase 2) |
-| Review required | Allergies | Both values are kept and the record is flagged for a health worker | Declared; behaves as last writer wins until Phase 3 |
-| Add-wins set | Tags and lists | Additions from both sides are kept | *(planned, Phase 3)* |
+| Review required | Allergies | A write made without seeing the current value opens a conflict that keeps every competing value until a health worker picks one; the newest value is shown meanwhile ([ADR 0007](adr/0007-detect-concurrent-edits-with-base-clocks.md)) | Done (Phase 3); review screen in progress |
+| Add-wins set | Patient tags | Additions from every device are kept; a removal only cancels the additions its writer had seen ([ADR 0008](adr/0008-add-wins-sets-for-patient-tags.md)) | Done (Phase 3) |
 
 ## Failure handling
 
@@ -132,7 +138,7 @@ wrong.
 
 | Level | What it checks | Status |
 |---|---|---|
-| Unit | Handlers, configuration, conflict policies, HLC | `go test`, Jest |
+| Unit | Handlers, configuration, conflict policies, HLC; shared merge vectors; a property test that random histories merge to the same state in any causal order | `go test`, Jest |
 | Integration | Storage, push and pull against a real PostgreSQL (`FIELDSYNC_TEST_DATABASE_URL`, a fresh schema per test) | `go test`, PostgreSQL service in CI |
 | Simulation | Many simulated devices making random offline edits over a flaky network, with a fixed random seed; asserts that every replica converges to the highest-HLC value of every field | In Jest against an in-memory server; a server-backed version is planned for Phase 4 |
 | Load | k6 scenarios with thousands of devices syncing | *(planned)* |

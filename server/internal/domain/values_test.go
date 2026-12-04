@@ -206,10 +206,14 @@ func FuzzParseMutation(f *testing.F) {
 			return
 		}
 		// A valid mutation re-encodes to an equivalent valid mutation.
-		again, err := json.Marshal(map[string]any{
+		encoded := map[string]any{
 			"id": m.ID, "entity": m.Entity.Name, "entity_id": m.EntityID,
 			"op": m.Op, "hlc": m.HLC.String(), "fields": m.Fields,
-		})
+		}
+		if m.Base != nil {
+			encoded["base"] = m.Base
+		}
+		again, err := json.Marshal(encoded)
 		if err != nil {
 			t.Fatalf("re-encode: %v", err)
 		}

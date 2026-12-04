@@ -15,6 +15,8 @@ export interface PatientFields {
   phone: string | null;
   village: string | null;
   allergies: string[] | null;
+  /** An add-wins set; never null, empty when the patient has no tags. */
+  tags: string[];
 }
 
 export interface VisitFields {
@@ -60,24 +62,50 @@ export type Note = EntityRecord<'note'>;
 /** A value of any field type, as it appears in JSON. */
 export type FieldValue = string | number | string[] | null;
 
+/**
+ * A set operation on an `add_wins` field: the items to add and to remove
+ * (docs/sync-protocol.md#set-operations).
+ */
+export interface SetOperation {
+  add?: string[];
+  remove?: string[];
+}
+
+/** A field in a mutation or change: a value, or a set operation for `add_wins` fields. */
+export type MutationValue = FieldValue | SetOperation;
+
+/** HLCs of the writes a mutation replaces, by field (docs/sync-protocol.md#base-clocks). */
+export type Base = Record<string, string[]>;
+
 export type Op = 'create' | 'update';
 
-/** A mutation, as sent to `POST /v1/sync/push`. */
+/** A mutation, as sent to `POST /v2/sync/push`. */
 export interface Mutation {
   id: string;
   entity: EntityName;
   entity_id: string;
   op: Op;
   hlc: string;
-  fields: Record<string, FieldValue>;
+  fields: Record<string, MutationValue>;
+  base?: Base;
 }
 
-/** A change, as returned by `GET /v1/sync/pull`. */
+/** One of the competing values of a `review_required` field. */
+export interface Candidate {
+  hlc: string;
+  value: FieldValue;
+}
+
+/** A change, as returned by `GET /v2/sync/pull`. */
 export interface Change {
   mutation_id: string;
   entity: EntityName;
   entity_id: string;
   op: Op;
   hlc: string;
-  fields: Record<string, FieldValue>;
+  fields: Record<string, MutationValue>;
+  /** Addition tags cancelled by the set operations in `fields`. */
+  base?: Base;
+  /** Conflicts the mutation opened, changed or closed (an empty list). */
+  conflicts?: Record<string, Candidate[]>;
 }

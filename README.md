@@ -9,8 +9,10 @@ that keeps working with no signal, and a Go sync server that merges everyone's
 changes when devices reconnect.
 
 > **Status:** early development. The app stores patients offline and syncs
-> them through the Go server with field-level last-writer-wins (Phases 1 and
-> 2). Next up is per-field conflict review ([Phase 3](#roadmap)).
+> them through the Go server (Phases 1 and 2). Phase 3 is in progress: the
+> server and the app detect concurrent allergy edits and keep them as
+> conflicts, and patient tags merge as an add-wins set; the review screens
+> come next ([roadmap](#roadmap)).
 
 ## Why
 

@@ -41,6 +41,7 @@ describe('Repository', () => {
         ...amara,
         phone: null,
         village: null,
+        tags: [],
       });
       const [entry, ...rest] = await peekOutbox(store.db, 10);
       expect(rest).toEqual([]);

@@ -56,9 +56,11 @@ func TestSchemaMatchesDomain(t *testing.T) {
 		want := map[string]column{
 			"id":         {dataType: "uuid"},
 			"field_hlcs": {dataType: "jsonb"},
+			"item_tags":  {dataType: "jsonb"},
 		}
 		for _, f := range e.Fields {
-			want[f.Name] = column{dataType: columnTypes[f.Type], nullable: !f.Required}
+			// add_wins sets are never null: an empty set has no items.
+			want[f.Name] = column{dataType: columnTypes[f.Type], nullable: !f.Required && f.Policy != domain.PolicyAddWins}
 		}
 		if len(columns) != len(want) {
 			t.Errorf("table %s has %d columns, want %d: %v", e.Table, len(columns), len(want), columns)
@@ -81,8 +83,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion() error = %v", err)
 	}
-	if version != 1 {
-		t.Errorf("SchemaVersion() = %d, want 1", version)
+	if version != 3 {
+		t.Errorf("SchemaVersion() = %d, want 3", version)
 	}
 	if err := s.Ping(ctx); err != nil {
 		t.Errorf("Ping() error = %v", err)

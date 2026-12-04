@@ -56,6 +56,11 @@ design must:
 
 Phase 2 implements this design: the outbox, idempotent push, the change log
 with cursors, and HLCs with a server-side drift bound
-([sync protocol](../sync-protocol.md)). Every field declares its policy;
-last-writer-wins and immutable fields are enforced, while review-required
-fields behave as last-writer-wins until Phase 3 adds the review flow.
+([sync protocol](../sync-protocol.md)). Every field declares its policy.
+
+Phase 3 (protocol v2) implements the remaining policies: review-required
+fields detect concurrent edits with base clocks and keep the competing
+values as an open conflict
+([ADR 0007](0007-detect-concurrent-edits-with-base-clocks.md)), and the new
+`patient.tags` field is an add-wins set
+([ADR 0008](0008-add-wins-sets-for-patient-tags.md)).

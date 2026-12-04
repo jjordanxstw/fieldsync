@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,9 +19,28 @@ const (
 	timestampLayout = "2006-01-02T15:04:05.000Z"
 )
 
-// parseValue validates a raw JSON value for field f and returns its
-// normalized form.
-func parseValue(f *Field, raw json.RawMessage) (any, *ValidationError) {
+// parseValue validates the raw JSON value of field f in a mutation with
+// operation op and returns its normalized form. The value of a PolicyAddWins
+// field is a set operation, returned as a SetOp.
+func parseValue(f *Field, raw json.RawMessage, op Op) (any, *ValidationError) {
+	if f.Policy == PolicyAddWins {
+		return parseSetOp(f, raw, op)
+	}
+	return parsePlainValue(f, raw)
+}
+
+// DecodeValue decodes a stored value of field f, such as a conflict
+// candidate, into its normalized form. The value of a PolicyAddWins field is
+// its list of items.
+func DecodeValue(f *Field, raw json.RawMessage) (any, error) {
+	v, verr := parsePlainValue(f, raw)
+	if verr != nil {
+		return nil, verr
+	}
+	return v, nil
+}
+
+func parsePlainValue(f *Field, raw json.RawMessage) (any, *ValidationError) {
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		if f.Required {
 			return nil, invalid(CodeInvalidField, f.Name, "must not be null")
@@ -107,6 +127,57 @@ func parseStringSet(f *Field, v any) (any, *ValidationError) {
 		}
 		seen[s] = true
 		set = append(set, s)
+	}
+	return set, nil
+}
+
+// parseSetOp validates a set operation, {"add": [...], "remove": [...]}
+// (docs/sync-protocol.md#set-operations).
+func parseSetOp(f *Field, raw json.RawMessage, op Op) (any, *ValidationError) {
+	members, ok := decodeObject(raw)
+	if !ok {
+		return nil, invalid(CodeInvalidField, f.Name, "must be a set operation: an object with add and remove lists")
+	}
+	for _, key := range sortedKeys(members) {
+		if key != "add" && key != "remove" {
+			return nil, invalid(CodeInvalidField, f.Name, "set operations only have add and remove, not %q", key)
+		}
+	}
+	var set SetOp
+	for _, list := range []struct {
+		name  string
+		items *[]string
+	}{{"add", &set.Add}, {"remove", &set.Remove}} {
+		raw, present := members[list.name]
+		if !present {
+			continue
+		}
+		var v any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return nil, invalid(CodeInvalidField, f.Name, "%s is not a valid JSON value", list.name)
+		}
+		items, verr := parseStringSet(f, v)
+		if verr != nil {
+			return nil, verr
+		}
+		*list.items = items.([]string)
+	}
+	if len(set.Add)+len(set.Remove) == 0 {
+		return nil, invalid(CodeInvalidField, f.Name, "must add or remove at least one item")
+	}
+	if op == OpCreate && len(set.Remove) > 0 {
+		return nil, invalid(CodeInvalidField, f.Name, "cannot remove items when the record is created")
+	}
+	for _, item := range set.Remove {
+		if slices.Contains(set.Add, item) {
+			return nil, invalid(CodeInvalidField, f.Name, "lists %q in both add and remove", item)
+		}
+	}
+	if len(set.Add) == 0 {
+		set.Add = nil
+	}
+	if len(set.Remove) == 0 {
+		set.Remove = nil
 	}
 	return set, nil
 }
