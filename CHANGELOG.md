@@ -29,3 +29,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one transaction, with a persisted device ID and clock.
 - App: patient list and registration form that work offline and show how
   many changes are waiting to sync.
+- Server: PostgreSQL storage (pgx) with embedded goose migrations, and
+  integration tests that run against PostgreSQL in CI.

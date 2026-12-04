@@ -53,8 +53,14 @@ This document describes how fieldsync is meant to work. Parts marked
 - **Mutation applier** *(planned)*: validates mutations, drops duplicates by
   mutation ID, applies each field's conflict policy and appends accepted
   changes to the change log, all in one PostgreSQL transaction.
-- **Change log** *(planned)*: an append-only table with an increasing
-  sequence number. Clients ask for "everything after cursor N".
+- **Storage**: PostgreSQL through pgx, with SQL migrations embedded in the
+  binary and applied by goose
+  ([ADR 0005](adr/0005-postgresql-access-with-pgx-and-goose-migrations.md)).
+  Each entity has a table with typed columns, `NOT NULL` required fields and
+  foreign keys, plus `field_hlcs`; a `mutations` table records applied
+  mutation IDs.
+- **Change log**: an append-only `changes` table with an increasing sequence
+  number. Clients ask for "everything after cursor N".
 
 ## Data model
 
@@ -117,6 +123,6 @@ wrong.
 | Level | What it checks | Status |
 |---|---|---|
 | Unit | Handlers, configuration, conflict policies, HLC | `go test`, Jest |
-| Integration | Push and pull against a real PostgreSQL (Testcontainers) | *(planned)* |
+| Integration | Storage, push and pull against a real PostgreSQL (`FIELDSYNC_TEST_DATABASE_URL`, a fresh schema per test) | `go test`, PostgreSQL service in CI |
 | Simulation | Many simulated devices making random offline edits over a flaky network, with a fixed random seed; asserts that every replica converges | *(planned)* |
 | Load | k6 scenarios with thousands of devices syncing | *(planned)* |
