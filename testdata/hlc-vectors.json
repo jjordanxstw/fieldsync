@@ -1,0 +1,171 @@
+{
+  "description": "Shared HLC test vectors. Both the Go server and the TypeScript app must pass every case. See docs/sync-protocol.md#hybrid-logical-clock.",
+  "max_wall": 9999999999999,
+  "max_counter": 99999,
+  "valid": [
+    {"hlc": "0000000000000:00000:a", "wall": 0, "counter": 0, "node": "a"},
+    {"hlc": "1796342400000:00042:01a23e59-c400-7000-8000-00000000000a", "wall": 1796342400000, "counter": 42, "node": "01a23e59-c400-7000-8000-00000000000a"},
+    {"hlc": "1796342400000:00007:Device_A-1", "wall": 1796342400000, "counter": 7, "node": "Device_A-1"},
+    {"hlc": "9999999999999:99999:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "wall": 9999999999999, "counter": 99999, "node": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"}
+  ],
+  "invalid": [
+    {"hlc": "", "reason": "empty string"},
+    {"hlc": "1796342400000:00000", "reason": "missing node"},
+    {"hlc": "1796342400000:00000:", "reason": "empty node"},
+    {"hlc": "796342400000:00000:a", "reason": "wall has 12 digits"},
+    {"hlc": "01796342400000:00000:a", "reason": "wall has 14 digits"},
+    {"hlc": "1796342400000:0000:a", "reason": "counter has 4 digits"},
+    {"hlc": "1796342400000:000000:a", "reason": "counter has 6 digits"},
+    {"hlc": "+796342400000:00000:a", "reason": "sign in wall"},
+    {"hlc": "1796342400000:-0001:a", "reason": "sign in counter"},
+    {"hlc": "179634240000a:00000:a", "reason": "letter in wall"},
+    {"hlc": "179634240000٠:00000:a", "reason": "non-ASCII digit in wall"},
+    {"hlc": " 1796342400000:00000:a", "reason": "leading space"},
+    {"hlc": "1796342400000:00000:a ", "reason": "trailing space"},
+    {"hlc": "1796342400000-00000-a", "reason": "wrong separator"},
+    {"hlc": "1796342400000:00000:dev:ice", "reason": "colon in node"},
+    {"hlc": "1796342400000:00000:dev ice", "reason": "space in node"},
+    {"hlc": "1796342400000:00000:déjà", "reason": "non-ASCII node"},
+    {"hlc": "1796342400000:00000:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "reason": "node longer than 64 characters"}
+  ],
+  "compare": [
+    {"a": "1796342400000:00009:z", "b": "1796342400001:00000:a", "result": -1},
+    {"a": "1796342400000:00002:a", "b": "1796342400000:00010:a", "result": -1},
+    {"a": "1796342400000:00001:device-b", "b": "1796342400000:00001:device-a", "result": 1},
+    {"a": "1796342400000:00001:device", "b": "1796342400000:00001:device-a", "result": -1},
+    {"a": "1796342400000:00001:device-B", "b": "1796342400000:00001:device-a", "result": -1},
+    {"a": "1796342400000:00003:device-a", "b": "1796342400000:00003:device-a", "result": 0},
+    {"a": "0000000000001:00000:a", "b": "0000000000000:99999:z", "result": 1}
+  ],
+  "clocks": [
+    {
+      "name": "now uses physical time and counts within one millisecond",
+      "node": "device-a",
+      "max_drift_ms": 300000,
+      "steps": [
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00000:device-a"},
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00001:device-a"},
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00002:device-a"},
+        {"op": "now", "physical": 1796342400001, "expect": "1796342400001:00000:device-a"},
+        {"op": "now", "physical": 1796342400250, "expect": "1796342400250:00000:device-a"}
+      ]
+    },
+    {
+      "name": "now stays monotonic when the physical clock goes backwards",
+      "node": "device-a",
+      "max_drift_ms": 300000,
+      "steps": [
+        {"op": "now", "physical": 1796342401000, "expect": "1796342401000:00000:device-a"},
+        {"op": "now", "physical": 1796342400000, "expect": "1796342401000:00001:device-a"},
+        {"op": "now", "physical": 1796342400999, "expect": "1796342401000:00002:device-a"},
+        {"op": "now", "physical": 1796342401001, "expect": "1796342401001:00000:device-a"}
+      ]
+    },
+    {
+      "name": "recv from a remote clock that is ahead",
+      "node": "device-a",
+      "max_drift_ms": 300000,
+      "steps": [
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00000:device-a"},
+        {"op": "recv", "physical": 1796342400010, "remote": "1796342400500:00007:device-b", "expect": "1796342400500:00008:device-a"},
+        {"op": "now", "physical": 1796342400020, "expect": "1796342400500:00009:device-a"},
+        {"op": "now", "physical": 1796342400600, "expect": "1796342400600:00000:device-a"}
+      ]
+    },
+    {
+      "name": "recv with equal wall times takes the larger counter",
+      "node": "device-a",
+      "max_drift_ms": 300000,
+      "steps": [
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00000:device-a"},
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00001:device-a"},
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00002:device-a"},
+        {"op": "recv", "physical": 1796342399995, "remote": "1796342400000:00009:device-b", "expect": "1796342400000:00010:device-a"},
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00011:device-a"}
+      ]
+    },
+    {
+      "name": "recv from a remote clock that is behind",
+      "node": "device-a",
+      "max_drift_ms": 300000,
+      "steps": [
+        {"op": "now", "physical": 1796342400100, "expect": "1796342400100:00000:device-a"},
+        {"op": "recv", "physical": 1796342400050, "remote": "1796342400000:00050:device-b", "expect": "1796342400100:00001:device-a"},
+        {"op": "recv", "physical": 1796342400060, "remote": "1796342400100:00000:device-b", "expect": "1796342400100:00002:device-a"}
+      ]
+    },
+    {
+      "name": "recv when physical time is ahead of both clocks",
+      "node": "device-a",
+      "max_drift_ms": 300000,
+      "steps": [
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00000:device-a"},
+        {"op": "recv", "physical": 1796342400010, "remote": "1796342400005:00002:device-b", "expect": "1796342400010:00000:device-a"}
+      ]
+    },
+    {
+      "name": "recv rejects a remote timestamp beyond the drift bound",
+      "node": "server",
+      "max_drift_ms": 300000,
+      "steps": [
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00000:server"},
+        {"op": "recv", "physical": 1796342400000, "remote": "1796342700000:00000:device-b", "expect": "1796342700000:00001:server"},
+        {"op": "recv", "physical": 1796342400000, "remote": "1796342700001:00000:device-b", "error": "clock_drift"},
+        {"op": "now", "physical": 1796342400001, "expect": "1796342700000:00002:server"}
+      ]
+    },
+    {
+      "name": "recv rejection leaves the clock unchanged",
+      "node": "server",
+      "max_drift_ms": 60000,
+      "steps": [
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00000:server"},
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00001:server"},
+        {"op": "recv", "physical": 1796342400000, "remote": "1796342460001:00000:device-b", "error": "clock_drift"},
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00002:server"}
+      ]
+    },
+    {
+      "name": "a drift bound of zero disables the check",
+      "node": "device-a",
+      "max_drift_ms": 0,
+      "steps": [
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:00000:device-a"},
+        {"op": "recv", "physical": 1796342400000, "remote": "1796428800000:00003:device-b", "expect": "1796428800000:00004:device-a"},
+        {"op": "now", "physical": 1796342400000, "expect": "1796428800000:00005:device-a"}
+      ]
+    },
+    {
+      "name": "now reports counter overflow and recovers on the next millisecond",
+      "node": "device-a",
+      "max_drift_ms": 300000,
+      "initial": "1796342400000:99998:device-a",
+      "steps": [
+        {"op": "now", "physical": 1796342400000, "expect": "1796342400000:99999:device-a"},
+        {"op": "now", "physical": 1796342400000, "error": "counter_overflow"},
+        {"op": "now", "physical": 1796342400001, "expect": "1796342400001:00000:device-a"}
+      ]
+    },
+    {
+      "name": "recv reports counter overflow",
+      "node": "device-a",
+      "max_drift_ms": 300000,
+      "initial": "1796342400000:99999:device-a",
+      "steps": [
+        {"op": "recv", "physical": 1796342400000, "remote": "1796342400000:99999:device-b", "error": "counter_overflow"},
+        {"op": "recv", "physical": 1796342400000, "remote": "1796342400000:00010:device-b", "error": "counter_overflow"},
+        {"op": "recv", "physical": 1796342400001, "remote": "1796342400000:00010:device-b", "expect": "1796342400001:00000:device-a"}
+      ]
+    },
+    {
+      "name": "a restored clock continues after its last timestamp",
+      "node": "device-a",
+      "max_drift_ms": 300000,
+      "initial": "1796342405000:00003:device-a",
+      "steps": [
+        {"op": "now", "physical": 1796342400000, "expect": "1796342405000:00004:device-a"},
+        {"op": "now", "physical": 1796342406000, "expect": "1796342406000:00000:device-a"}
+      ]
+    }
+  ]
+}

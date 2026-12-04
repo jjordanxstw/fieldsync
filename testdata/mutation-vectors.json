@@ -1,0 +1,724 @@
+{
+  "description": "Shared mutation validation vectors. Both the Go server and the TypeScript app must accept every valid mutation and reject every invalid one with the given error code and field. See docs/sync-protocol.md#validation.",
+  "valid": [
+    {
+      "name": "patient create with every field",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000101",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": "Amara", "family_name": "Okafor", "sex": "female", "date_of_birth": "1990-05-17", "phone": "+15550100", "village": "Riverside", "allergies": ["penicillin", "peanuts"]}
+      }
+    },
+    {
+      "name": "patient create with only required fields",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000102",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": "Somchai", "family_name": "Dee", "sex": "male"}
+      }
+    },
+    {
+      "name": "patient update of one field",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000103",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"phone": "+15550199"}
+      }
+    },
+    {
+      "name": "patient update clears an optional field with null",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000104",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"village": null}
+      }
+    },
+    {
+      "name": "patient update with an empty allergy list",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000105",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"allergies": []}
+      }
+    },
+    {
+      "name": "given_name of 100 Thai characters (300 UTF-8 bytes)",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000106",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": "กกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกก"}
+      }
+    },
+    {
+      "name": "given_name of 100 emoji (200 UTF-16 code units)",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000107",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}
+      }
+    },
+    {
+      "name": "date_of_birth on a leap day",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000108",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"date_of_birth": "2000-02-29"}
+      }
+    },
+    {
+      "name": "date_of_birth at the lower bound",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000109",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"date_of_birth": "1900-01-01"}
+      }
+    },
+    {
+      "name": "visit create",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000010a",
+        "entity": "visit",
+        "entity_id": "01a23e3e-4cc0-7000-8000-000000000002",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"patient_id": "01a23e22-d580-7000-8000-000000000001", "visited_at": "2026-12-04T08:30:00.000Z", "location": "Riverside school", "reason": "Routine check"}
+      }
+    },
+    {
+      "name": "visit update of a mutable field",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000010b",
+        "entity": "visit",
+        "entity_id": "01a23e3e-4cc0-7000-8000-000000000002",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"location": "Mobile unit 2"}
+      }
+    },
+    {
+      "name": "vitals create",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000010c",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"visit_id": "01a23e3e-4cc0-7000-8000-000000000002", "recorded_at": "2026-12-04T08:35:00.000Z", "systolic_mmhg": 118, "diastolic_mmhg": 76, "pulse_bpm": 72, "temperature_c": 36.6, "weight_kg": 61.5}
+      }
+    },
+    {
+      "name": "vitals create with only required fields",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000010d",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"visit_id": "01a23e3e-4cc0-7000-8000-000000000002", "recorded_at": "2026-12-04T08:35:00.000Z"}
+      }
+    },
+    {
+      "name": "vitals integers at their bounds",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000010e",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"systolic_mmhg": 300, "diastolic_mmhg": 20}
+      }
+    },
+    {
+      "name": "vitals integer written with a fraction of zero",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000010f",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"pulse_bpm": 72.0}
+      }
+    },
+    {
+      "name": "vitals decimal at its upper bound",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000110",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"temperature_c": 45}
+      }
+    },
+    {
+      "name": "note create",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000111",
+        "entity": "note",
+        "entity_id": "01a23e41-5a00-7000-8000-000000000004",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"visit_id": "01a23e3e-4cc0-7000-8000-000000000002", "author": "Nurse Lee", "body": "Patient reports mild headache for two days.", "written_at": "2026-12-04T08:40:00.000Z"}
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "mutation is not an object",
+      "mutation": "patient",
+      "error": {"code": "invalid_mutation"}
+    },
+    {
+      "name": "unknown top-level key",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000112",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"phone": "+15550199"},
+        "device": "x"
+      },
+      "error": {"code": "invalid_mutation", "field": "device"}
+    },
+    {
+      "name": "id is missing",
+      "mutation": {
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"phone": "+15550199"}
+      },
+      "error": {"code": "invalid_mutation", "field": "id"}
+    },
+    {
+      "name": "id is upper case",
+      "mutation": {
+        "id": "01A23E59-C400-7000-8000-000000000114",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"phone": "+15550199"}
+      },
+      "error": {"code": "invalid_mutation", "field": "id"}
+    },
+    {
+      "name": "id is a number",
+      "mutation": {
+        "id": 42,
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"phone": "+15550199"}
+      },
+      "error": {"code": "invalid_mutation", "field": "id"}
+    },
+    {
+      "name": "entity is unknown",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000117",
+        "entity": "clinic",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"name": "North"}
+      },
+      "error": {"code": "unknown_entity", "field": "entity"}
+    },
+    {
+      "name": "entity_id is not a UUID",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000118",
+        "entity": "patient",
+        "entity_id": "patient-1",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"phone": "+15550199"}
+      },
+      "error": {"code": "invalid_mutation", "field": "entity_id"}
+    },
+    {
+      "name": "op is unknown",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000119",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "delete",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"phone": "+15550199"}
+      },
+      "error": {"code": "invalid_mutation", "field": "op"}
+    },
+    {
+      "name": "hlc is malformed",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000011a",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:0:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"phone": "+15550199"}
+      },
+      "error": {"code": "invalid_hlc", "field": "hlc"}
+    },
+    {
+      "name": "hlc is missing",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000011b",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "fields": {"phone": "+15550199"}
+      },
+      "error": {"code": "invalid_hlc", "field": "hlc"}
+    },
+    {
+      "name": "fields is missing",
+      "mutation": {"id": "01a23e59-c400-7000-8000-00000000011c", "entity": "patient", "entity_id": "01a23e22-d580-7000-8000-000000000001", "op": "update", "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1"},
+      "error": {"code": "invalid_mutation", "field": "fields"}
+    },
+    {
+      "name": "fields is empty",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000011d",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {}
+      },
+      "error": {"code": "invalid_mutation", "field": "fields"}
+    },
+    {
+      "name": "fields is an array",
+      "mutation": {"id": "01a23e59-c400-7000-8000-00000000011e", "entity": "patient", "entity_id": "01a23e22-d580-7000-8000-000000000001", "op": "update", "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1", "fields": ["phone"]},
+      "error": {"code": "invalid_mutation", "field": "fields"}
+    },
+    {
+      "name": "field is unknown",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000011f",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"blood_type": "O+"}
+      },
+      "error": {"code": "unknown_field", "field": "blood_type"}
+    },
+    {
+      "name": "field belongs to another entity",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000120",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"pulse_bpm": 70}
+      },
+      "error": {"code": "unknown_field", "field": "pulse_bpm"}
+    },
+    {
+      "name": "given_name is empty",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000121",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": ""}
+      },
+      "error": {"code": "invalid_field", "field": "given_name"}
+    },
+    {
+      "name": "given_name of 101 Thai characters",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000122",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": "กกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกก"}
+      },
+      "error": {"code": "invalid_field", "field": "given_name"}
+    },
+    {
+      "name": "given_name of 101 emoji",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000123",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}
+      },
+      "error": {"code": "invalid_field", "field": "given_name"}
+    },
+    {
+      "name": "given_name is a number",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000124",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": 7}
+      },
+      "error": {"code": "invalid_field", "field": "given_name"}
+    },
+    {
+      "name": "required field set to null on create",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000125",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": null, "family_name": "Dee", "sex": "male"}
+      },
+      "error": {"code": "invalid_field", "field": "given_name"}
+    },
+    {
+      "name": "required field set to null on update",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000126",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"sex": null}
+      },
+      "error": {"code": "invalid_field", "field": "sex"}
+    },
+    {
+      "name": "sex is not an allowed value",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000127",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"sex": "F"}
+      },
+      "error": {"code": "invalid_field", "field": "sex"}
+    },
+    {
+      "name": "phone longer than 30 characters",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000128",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"phone": "1111111111111111111111111111111"}
+      },
+      "error": {"code": "invalid_field", "field": "phone"}
+    },
+    {
+      "name": "date_of_birth is not a calendar date",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000129",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"date_of_birth": "1990-02-30"}
+      },
+      "error": {"code": "invalid_field", "field": "date_of_birth"}
+    },
+    {
+      "name": "date_of_birth is not zero padded",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000012a",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"date_of_birth": "1990-5-17"}
+      },
+      "error": {"code": "invalid_field", "field": "date_of_birth"}
+    },
+    {
+      "name": "date_of_birth before 1900",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000012b",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"date_of_birth": "1899-12-31"}
+      },
+      "error": {"code": "invalid_field", "field": "date_of_birth"}
+    },
+    {
+      "name": "date_of_birth on 29 February of a non-leap year",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000012c",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"date_of_birth": "1900-02-29"}
+      },
+      "error": {"code": "invalid_field", "field": "date_of_birth"}
+    },
+    {
+      "name": "allergies is not an array",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000012d",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"allergies": "penicillin"}
+      },
+      "error": {"code": "invalid_field", "field": "allergies"}
+    },
+    {
+      "name": "allergies contains a duplicate",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000012e",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"allergies": ["penicillin", "penicillin"]}
+      },
+      "error": {"code": "invalid_field", "field": "allergies"}
+    },
+    {
+      "name": "allergies contains an empty string",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000012f",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"allergies": ["penicillin", ""]}
+      },
+      "error": {"code": "invalid_field", "field": "allergies"}
+    },
+    {
+      "name": "allergies contains a non-string",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000130",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"allergies": ["penicillin", 3]}
+      },
+      "error": {"code": "invalid_field", "field": "allergies"}
+    },
+    {
+      "name": "allergies has more than 50 items",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000131",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"allergies": ["allergen 0", "allergen 1", "allergen 2", "allergen 3", "allergen 4", "allergen 5", "allergen 6", "allergen 7", "allergen 8", "allergen 9", "allergen 10", "allergen 11", "allergen 12", "allergen 13", "allergen 14", "allergen 15", "allergen 16", "allergen 17", "allergen 18", "allergen 19", "allergen 20", "allergen 21", "allergen 22", "allergen 23", "allergen 24", "allergen 25", "allergen 26", "allergen 27", "allergen 28", "allergen 29", "allergen 30", "allergen 31", "allergen 32", "allergen 33", "allergen 34", "allergen 35", "allergen 36", "allergen 37", "allergen 38", "allergen 39", "allergen 40", "allergen 41", "allergen 42", "allergen 43", "allergen 44", "allergen 45", "allergen 46", "allergen 47", "allergen 48", "allergen 49", "allergen 50"]}
+      },
+      "error": {"code": "invalid_field", "field": "allergies"}
+    },
+    {
+      "name": "create is missing a required field",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000132",
+        "entity": "patient",
+        "entity_id": "01a23e22-d580-7000-8000-000000000001",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"given_name": "Somchai", "sex": "male"}
+      },
+      "error": {"code": "missing_field", "field": "family_name"}
+    },
+    {
+      "name": "visit create with an invalid patient_id",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000133",
+        "entity": "visit",
+        "entity_id": "01a23e3e-4cc0-7000-8000-000000000002",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"patient_id": "not-a-uuid", "visited_at": "2026-12-04T08:30:00.000Z", "location": "Riverside school", "reason": "Routine check"}
+      },
+      "error": {"code": "invalid_field", "field": "patient_id"}
+    },
+    {
+      "name": "visit update changes patient_id",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000134",
+        "entity": "visit",
+        "entity_id": "01a23e3e-4cc0-7000-8000-000000000002",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"patient_id": "01a23e22-d580-7000-8000-000000000001"}
+      },
+      "error": {"code": "immutable_field", "field": "patient_id"}
+    },
+    {
+      "name": "visited_at without milliseconds",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000135",
+        "entity": "visit",
+        "entity_id": "01a23e3e-4cc0-7000-8000-000000000002",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"visited_at": "2026-12-04T08:30:00Z"}
+      },
+      "error": {"code": "invalid_field", "field": "visited_at"}
+    },
+    {
+      "name": "visited_at with a UTC offset",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000136",
+        "entity": "visit",
+        "entity_id": "01a23e3e-4cc0-7000-8000-000000000002",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"visited_at": "2026-12-04T15:30:00.000+07:00"}
+      },
+      "error": {"code": "invalid_field", "field": "visited_at"}
+    },
+    {
+      "name": "visited_at with month 13",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000137",
+        "entity": "visit",
+        "entity_id": "01a23e3e-4cc0-7000-8000-000000000002",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"visited_at": "2026-13-04T08:30:00.000Z"}
+      },
+      "error": {"code": "invalid_field", "field": "visited_at"}
+    },
+    {
+      "name": "visited_at with hour 24",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000138",
+        "entity": "visit",
+        "entity_id": "01a23e3e-4cc0-7000-8000-000000000002",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"visited_at": "2026-12-04T24:00:00.000Z"}
+      },
+      "error": {"code": "invalid_field", "field": "visited_at"}
+    },
+    {
+      "name": "pulse_bpm with a fraction",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-000000000139",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"pulse_bpm": 72.5}
+      },
+      "error": {"code": "invalid_field", "field": "pulse_bpm"}
+    },
+    {
+      "name": "pulse_bpm as a string",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000013a",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"pulse_bpm": "72"}
+      },
+      "error": {"code": "invalid_field", "field": "pulse_bpm"}
+    },
+    {
+      "name": "systolic_mmhg above its maximum",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000013b",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"systolic_mmhg": 301}
+      },
+      "error": {"code": "invalid_field", "field": "systolic_mmhg"}
+    },
+    {
+      "name": "temperature_c above its maximum",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000013c",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"temperature_c": 45.1}
+      },
+      "error": {"code": "invalid_field", "field": "temperature_c"}
+    },
+    {
+      "name": "weight_kg is a boolean",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000013d",
+        "entity": "vitals",
+        "entity_id": "01a23e3f-d360-7000-8000-000000000003",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"weight_kg": true}
+      },
+      "error": {"code": "invalid_field", "field": "weight_kg"}
+    },
+    {
+      "name": "note update changes the body",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000013e",
+        "entity": "note",
+        "entity_id": "01a23e41-5a00-7000-8000-000000000004",
+        "op": "update",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"body": "Edited"}
+      },
+      "error": {"code": "immutable_field", "field": "body"}
+    },
+    {
+      "name": "note body longer than 5000 characters",
+      "mutation": {
+        "id": "01a23e59-c400-7000-8000-00000000013f",
+        "entity": "note",
+        "entity_id": "01a23e41-5a00-7000-8000-000000000004",
+        "op": "create",
+        "hlc": "1796342400000:00000:01a23933-6800-7000-8000-0000000000d1",
+        "fields": {"visit_id": "01a23e3e-4cc0-7000-8000-000000000002", "author": "Nurse Lee", "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "written_at": "2026-12-04T08:40:00.000Z"}
+      },
+      "error": {"code": "invalid_field", "field": "body"}
+    }
+  ]
+}
