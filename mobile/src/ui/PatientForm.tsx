@@ -7,14 +7,18 @@ import type { Patient } from '../domain/types';
 import {
   emptyPatientForm,
   type FormErrors,
+  fromPatient,
   messageFor,
   type PatientFormText,
   toPatientInput,
+  toPatientUpdate,
 } from './patient-form-values';
 import { useStore } from './store-context';
 import { colors } from './theme';
 
 interface Props {
+  /** The patient to edit; registers a new patient when absent. */
+  patient?: Patient;
   onSaved: (patient: Patient) => void;
   onCancel: () => void;
 }
@@ -28,12 +32,15 @@ const textFields: { name: TextField; label: string; placeholder?: string }[] = [
   { name: 'village', label: 'Village (optional)' },
   { name: 'phone', label: 'Phone (optional)' },
   { name: 'allergies', label: 'Allergies (optional)', placeholder: 'Separate with commas' },
+  { name: 'tags', label: 'Tags (optional)', placeholder: 'For example follow-up, home-visit' },
 ];
 
-/** Form for registering a new patient. Saving works offline. */
-export function PatientForm({ onSaved, onCancel }: Props) {
+/** Form for registering a new patient or editing one. Saving works offline. */
+export function PatientForm({ patient, onSaved, onCancel }: Props) {
   const { repo } = useStore();
-  const [text, setText] = useState<PatientFormText>(emptyPatientForm);
+  const [text, setText] = useState<PatientFormText>(
+    patient === undefined ? emptyPatientForm : fromPatient(patient),
+  );
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -43,16 +50,11 @@ export function PatientForm({ onSaved, onCancel }: Props) {
     setErrors((current) => ({ ...current, [name]: undefined }));
   };
 
-  const save = async () => {
-    const result = toPatientInput(text);
-    if (!result.ok) {
-      setErrors(result.errors);
-      return;
-    }
+  const persist = async (write: () => Promise<Patient>) => {
     setSaving(true);
     setSaveError(null);
     try {
-      onSaved(await repo.create('patient', result.input));
+      onSaved(await write());
     } catch (error) {
       if (error instanceof InvalidWriteError && error.error.field !== undefined) {
         setErrors({ [error.error.field]: messageFor(error.error.field) });
@@ -64,10 +66,28 @@ export function PatientForm({ onSaved, onCancel }: Props) {
     }
   };
 
+  const save = async () => {
+    if (patient === undefined) {
+      const result = toPatientInput(text);
+      if (!result.ok) {
+        setErrors(result.errors);
+        return;
+      }
+      await persist(() => repo.create('patient', result.input));
+    } else {
+      const result = toPatientUpdate(text, patient);
+      if (!result.ok) {
+        setErrors(result.errors);
+        return;
+      }
+      await persist(() => repo.update('patient', patient.id, result.input));
+    }
+  };
+
   return (
     <View style={styles.form}>
       <Text style={styles.heading} accessibilityRole="header">
-        New patient
+        {patient === undefined ? 'New patient' : 'Edit patient'}
       </Text>
       {textFields.slice(0, 2).map((f) => (
         <Field key={f.name} {...f} value={text[f.name]} error={errors[f.name]} onChange={set} />
@@ -108,7 +128,9 @@ export function PatientForm({ onSaved, onCancel }: Props) {
           onPress={save}
           style={styles.primary}
         >
-          <Text style={styles.primaryText}>{saving ? 'Saving…' : 'Save patient'}</Text>
+          <Text style={styles.primaryText}>
+            {saving ? 'Saving…' : patient === undefined ? 'Save patient' : 'Save changes'}
+          </Text>
         </Pressable>
       </View>
     </View>

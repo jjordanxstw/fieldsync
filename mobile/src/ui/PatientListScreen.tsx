@@ -17,12 +17,13 @@ function describe(patient: Patient): string {
     .join(' · ');
 }
 
-/** Lists the patients stored on this device and registers new ones. */
+/** Lists the patients stored on this device, and registers and edits them. */
 export function PatientListScreen() {
   const { repo, sync } = useStore();
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [pending, setPending] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Patient | null>(null);
   const [loadError, setLoadError] = useState(false);
 
   const [syncing, setSyncing] = useState(false);
@@ -101,11 +102,17 @@ export function PatientListScreen() {
           )}
         </View>
       )}
-      {adding ? (
+      {adding || editing !== null ? (
         <PatientForm
-          onCancel={() => setAdding(false)}
+          key={editing?.id ?? 'new'}
+          patient={editing ?? undefined}
+          onCancel={() => {
+            setAdding(false);
+            setEditing(null);
+          }}
           onSaved={() => {
             setAdding(false);
+            setEditing(null);
             setVersion((v) => v + 1);
           }}
         />
@@ -119,7 +126,15 @@ export function PatientListScreen() {
         keyExtractor={(p) => p.id}
         ListEmptyComponent={<Text style={styles.muted}>No patients yet.</Text>}
         renderItem={({ item }) => (
-          <View style={styles.row} accessible>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Opens the patient for editing"
+            onPress={() => {
+              setAdding(false);
+              setEditing(item);
+            }}
+            style={styles.row}
+          >
             <Text style={styles.name}>
               {item.family_name}, {item.given_name}
             </Text>
@@ -127,7 +142,8 @@ export function PatientListScreen() {
             {item.allergies !== null && item.allergies.length > 0 && (
               <Text style={styles.allergies}>Allergies: {item.allergies.join(', ')}</Text>
             )}
-          </View>
+            {item.tags.length > 0 && <Text style={styles.muted}>Tags: {item.tags.join(', ')}</Text>}
+          </Pressable>
         )}
       />
     </View>
