@@ -8,9 +8,9 @@ Offline-first data collection for mobile health clinics. A React Native app
 that keeps working with no signal, and a Go sync server that merges everyone's
 changes when devices reconnect.
 
-> **Status:** early development. The local-first data layer (Phase 1) is
-> done: the app stores patients offline and queues every change in an outbox.
-> Work continues with the sync protocol ([Phase 2](#roadmap)).
+> **Status:** early development. The app stores patients offline and syncs
+> them through the Go server with field-level last-writer-wins (Phases 1 and
+> 2). Next up is per-field conflict review ([Phase 3](#roadmap)).
 
 ## Why
 
@@ -57,7 +57,7 @@ Read [docs/architecture.md](docs/architecture.md) for the full design and
       clocks (moved here from Phase 3), domain model (patients, visits,
       vitals, notes), SQLite schema and migrations on the device, mutation
       outbox, patient list and registration screen
-- [ ] **Phase 2 - Sync protocol v1:** push and pull endpoints, idempotent
+- [x] **Phase 2 - Sync protocol v1:** push and pull endpoints, idempotent
       mutations, field-level last-writer-wins, server change log with
       cursors, PostgreSQL storage, sync client in the app
 - [ ] **Phase 3 - Conflict resolution:** per-field policies beyond
@@ -128,6 +128,13 @@ npm start           # Expo dev server; open in Expo Go or a simulator
 npm run lint
 npm run typecheck
 npm test
+```
+
+The app works fully offline. To sync with a server, set its URL when you
+start Expo (use your computer's LAN address so a phone can reach it):
+
+```bash
+EXPO_PUBLIC_SYNC_URL=http://192.168.1.10:8080 npm start
 ```
 
 ## Contributing

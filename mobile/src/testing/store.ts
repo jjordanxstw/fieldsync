@@ -27,6 +27,8 @@ export function sequentialIds(start = 1): () => string {
 export interface TestStore {
   db: SqlDatabase;
   repo: Repository;
+  /** Sync is off unless a test sets it. */
+  sync: { sync(): Promise<{ pushed: number; rejected: number; pulled: number }> } | null;
   clock: HybridLogicalClock;
   deviceId: string;
   /** Physical time seen by the clock; tests may change it. */
@@ -47,5 +49,5 @@ export async function openTestStore(options: TestStoreOptions = {}): Promise<Tes
   const time = options.time ?? { now: BASE_TIME };
   const { deviceId, clock } = await loadDevice(db, newId, () => time.now);
   const repo = new Repository({ db, clock, newId, now: () => new Date(time.now) });
-  return { db, repo, clock, deviceId, time };
+  return { db, repo, clock, deviceId, time, sync: null };
 }
