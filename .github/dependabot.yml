@@ -12,8 +12,11 @@ updates:
     directory: /mobile
     schedule:
       interval: monthly
-    # Expo SDK packages must be upgraded together with `npx expo install --fix`.
+    # Expo SDK packages, and the tooling versions each SDK supports, are
+    # upgraded together with `npx expo install --fix`, so skip major bumps.
     ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "expo"
       - dependency-name: "expo-*"
       - dependency-name: "jest-expo"
