@@ -14,7 +14,12 @@ export interface AppStore {
   deviceId: string;
   /** Syncs with the server, or `null` if no server is configured. */
   sync: Pick<SyncClient, 'sync'> | null;
+  /** Syncs automatically this often while the app is open; off when absent. */
+  autoSyncIntervalMs?: number;
 }
+
+/** How often the app syncs on its own while it is open. */
+export const AUTO_SYNC_INTERVAL_MS = 60_000;
 
 /**
  * Opens the on-device database, applies migrations, restores the device
@@ -32,5 +37,10 @@ export async function openAppStore(
     syncUrl === undefined || syncUrl === ''
       ? null
       : new SyncClient({ db, clock, deviceId, transport: createHttpTransport(syncUrl) });
-  return { repo: new Repository({ db, clock, newId }), deviceId, sync };
+  return {
+    repo: new Repository({ db, clock, newId }),
+    deviceId,
+    sync,
+    autoSyncIntervalMs: sync === null ? undefined : AUTO_SYNC_INTERVAL_MS,
+  };
 }
