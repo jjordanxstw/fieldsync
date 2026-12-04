@@ -20,3 +20,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Server: domain schema (patients, visits, vitals, notes) with per-field
   conflict policies, mutation validation and the field-level
   last-writer-wins rule.
+- App: hybrid logical clock, domain schema and types, mutation validation,
+  field-level last-writer-wins and UUIDv7 IDs, tested against the same
+  shared vectors as the server.
