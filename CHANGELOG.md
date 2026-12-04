@@ -23,3 +23,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - App: hybrid logical clock, domain schema and types, mutation validation,
   field-level last-writer-wins and UUIDv7 IDs, tested against the same
   shared vectors as the server.
+- App: local SQLite database (expo-sqlite) behind a small interface, with
+  versioned schema migrations; tests run against `node:sqlite`.

@@ -25,8 +25,12 @@ This document describes how fieldsync is meant to work. Parts marked
 
 ### Mobile app (`mobile/`)
 
-- **Local database** *(planned)*: SQLite on the device via `expo-sqlite`.
-  The UI only ever reads from here.
+- **Local database**: SQLite on the device via `expo-sqlite`, behind a small
+  `SqlDatabase` interface so the storage logic is tested against real SQLite
+  (`node:sqlite`) in Jest
+  ([ADR 0004](adr/0004-sqlite-interface-tested-with-node-sqlite.md)).
+  Versioned migrations create one table per entity, the outbox and the sync
+  state. The UI only ever reads from here.
 - **Repository layer** *(planned)*: each write updates the local tables and
   appends a mutation to the outbox in the same SQLite transaction, so the two
   can never disagree.
