@@ -141,6 +141,9 @@ start Expo (use your computer's LAN address so a phone can reach it):
 EXPO_PUBLIC_SYNC_URL=http://192.168.1.10:8080 npm start
 ```
 
+With a server configured, the app syncs every minute while it is open and
+whenever it returns to the foreground; "Sync now" syncs at once.
+
 ## Contributing
 
 The development workflow, branch naming and commit conventions are described
