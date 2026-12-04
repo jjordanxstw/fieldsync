@@ -68,7 +68,7 @@ func newPushServer(t *testing.T, sync SyncStore) *httptest.Server {
 
 func postPush(t *testing.T, srv *httptest.Server, contentType, body string) *http.Response {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/v1/sync/push", strings.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/v2/sync/push", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func postPush(t *testing.T, srv *httptest.Server, contentType, body string) *htt
 	}
 	resp, err := srv.Client().Do(req)
 	if err != nil {
-		t.Fatalf("POST /v1/sync/push: %v", err)
+		t.Fatalf("POST /v2/sync/push: %v", err)
 	}
 	return resp
 }
@@ -216,7 +216,7 @@ func TestPushReportsStoreFailures(t *testing.T) {
 
 func TestPushRejectsOtherMethods(t *testing.T) {
 	srv := newPushServer(t, &fakeStore{})
-	resp := doRequest(t, srv, http.MethodGet, "/v1/sync/push")
+	resp := doRequest(t, srv, http.MethodGet, "/v2/sync/push")
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d, want 405", resp.StatusCode)

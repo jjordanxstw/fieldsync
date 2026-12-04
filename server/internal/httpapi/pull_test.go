@@ -29,13 +29,13 @@ func (p *pullStore) Pull(_ context.Context, after int64, limit int) (store.PullP
 
 func getPull(t *testing.T, srv interface{ Client() *http.Client }, base, query string) *http.Response {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/v1/sync/pull"+query, http.NoBody)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/v2/sync/pull"+query, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp, err := srv.Client().Do(req)
 	if err != nil {
-		t.Fatalf("GET /v1/sync/pull%s: %v", query, err)
+		t.Fatalf("GET /v2/sync/pull%s: %v", query, err)
 	}
 	return resp
 }

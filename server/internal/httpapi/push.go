@@ -41,7 +41,7 @@ type mutationError struct {
 	Message string `json:"message"`
 }
 
-// handlePush implements POST /v1/sync/push.
+// handlePush implements POST /v2/sync/push.
 func (a *api) handlePush(w http.ResponseWriter, r *http.Request) {
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		a.writeError(w, http.StatusUnsupportedMediaType, codeUnsupportedMediaType, "Content-Type must be application/json")
