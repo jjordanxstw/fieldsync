@@ -39,3 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - App: sync client that pushes the outbox, keeps rejected mutations for
   review and pulls changes page by page, with a "Sync now" button and a
   multi-device convergence simulation in the tests.
+- Sync protocol v2 specification: base clocks that let the server detect
+  concurrent edits of review-required fields and keep every competing value
+  as an open conflict, conflict resolution as an ordinary mutation, and an
+  add-wins set policy for the new `patient.tags` field (ADRs 0007 and 0008),
+  with shared merge test vectors.

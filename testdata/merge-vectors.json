@@ -1,0 +1,854 @@
+{
+  "description": "Shared merge vectors for the conflict policies of patient records. Start from 'state', apply each step's write as described in docs/sync-protocol.md#merging-writes, and check that it produces the step's change (null when the write changes nothing) and that the record ends in 'final'. Both the Go server and the TypeScript app must pass every case.",
+  "entity": "patient",
+  "cases": [
+    {
+      "name": "a write that saw the current value replaces it",
+      "state": {
+        "values": {"allergies": ["penicillin"]},
+        "clocks": {"allergies": "1796342400000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342460000:00000:device-b",
+            "fields": {"allergies": ["penicillin", "latex"]},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {"fields": {"allergies": ["penicillin", "latex"]}}
+        }
+      ],
+      "final": {
+        "values": {"allergies": ["penicillin", "latex"]},
+        "clocks": {"allergies": "1796342460000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "a write that did not see the current value opens a conflict",
+      "state": {
+        "values": {"allergies": ["penicillin", "latex"]},
+        "clocks": {"allergies": "1796342460000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342490000:00000:device-b",
+            "fields": {"allergies": []},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {
+            "fields": {"allergies": []},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+                {"hlc": "1796342490000:00000:device-b", "value": []}
+              ]
+            }
+          }
+        }
+      ],
+      "final": {
+        "values": {"allergies": []},
+        "clocks": {"allergies": "1796342490000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+            {"hlc": "1796342490000:00000:device-b", "value": []}
+          ]
+        }
+      }
+    },
+    {
+      "name": "a concurrent write with a lower HLC opens a conflict but keeps the value",
+      "state": {
+        "values": {"allergies": ["penicillin", "latex"]},
+        "clocks": {"allergies": "1796342460000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342430000:00000:device-b",
+            "fields": {"allergies": []},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {
+            "fields": {},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342430000:00000:device-b", "value": []},
+                {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]}
+              ]
+            }
+          }
+        }
+      ],
+      "final": {
+        "values": {"allergies": ["penicillin", "latex"]},
+        "clocks": {"allergies": "1796342460000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342430000:00000:device-b", "value": []},
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]}
+          ]
+        }
+      }
+    },
+    {
+      "name": "a write without a base entry conflicts with an existing value",
+      "state": {
+        "values": {"allergies": ["penicillin"]},
+        "clocks": {"allergies": "1796342400000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {"hlc": "1796342460000:00000:device-b", "fields": {"allergies": ["penicillin", "latex"]}},
+          "change": {
+            "fields": {"allergies": ["penicillin", "latex"]},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342400000:00000:device-a", "value": ["penicillin"]},
+                {"hlc": "1796342460000:00000:device-b", "value": ["penicillin", "latex"]}
+              ]
+            }
+          }
+        }
+      ],
+      "final": {
+        "values": {"allergies": ["penicillin", "latex"]},
+        "clocks": {"allergies": "1796342460000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342400000:00000:device-a", "value": ["penicillin"]},
+            {"hlc": "1796342460000:00000:device-b", "value": ["penicillin", "latex"]}
+          ]
+        }
+      }
+    },
+    {
+      "name": "a write without a base entry does not conflict with an empty field",
+      "state": {
+        "values": {"given_name": "Amara"},
+        "clocks": {"given_name": "1796342400000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {"hlc": "1796342460000:00000:device-b", "fields": {"allergies": ["latex"]}},
+          "change": {"fields": {"allergies": ["latex"]}}
+        }
+      ],
+      "final": {
+        "values": {"given_name": "Amara", "allergies": ["latex"]},
+        "clocks": {"given_name": "1796342400000:00000:device-a", "allergies": "1796342460000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "two concurrent edits conflict and a resolution that saw both closes it",
+      "state": {
+        "values": {"allergies": ["penicillin"]},
+        "clocks": {"allergies": "1796342400000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342460000:00000:device-a",
+            "fields": {"allergies": ["penicillin", "latex"]},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {"fields": {"allergies": ["penicillin", "latex"]}}
+        },
+        {
+          "write": {
+            "hlc": "1796342490000:00000:device-b",
+            "fields": {"allergies": []},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {
+            "fields": {"allergies": []},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+                {"hlc": "1796342490000:00000:device-b", "value": []}
+              ]
+            }
+          }
+        },
+        {
+          "write": {
+            "hlc": "1796342520000:00000:device-c",
+            "fields": {"allergies": ["penicillin", "latex"]},
+            "base": {"allergies": ["1796342460000:00000:device-a", "1796342490000:00000:device-b"]}
+          },
+          "change": {"fields": {"allergies": ["penicillin", "latex"]}, "conflicts": {"allergies": []}}
+        }
+      ],
+      "final": {
+        "values": {"allergies": ["penicillin", "latex"]},
+        "clocks": {"allergies": "1796342520000:00000:device-c"},
+        "item_tags": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "a third concurrent edit joins the open conflict",
+      "state": {
+        "values": {"allergies": []},
+        "clocks": {"allergies": "1796342490000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+            {"hlc": "1796342490000:00000:device-b", "value": []}
+          ]
+        }
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342475000:00000:device-c",
+            "fields": {"allergies": ["sulfa"]},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {
+            "fields": {},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+                {"hlc": "1796342475000:00000:device-c", "value": ["sulfa"]},
+                {"hlc": "1796342490000:00000:device-b", "value": []}
+              ]
+            }
+          }
+        }
+      ],
+      "final": {
+        "values": {"allergies": []},
+        "clocks": {"allergies": "1796342490000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+            {"hlc": "1796342475000:00000:device-c", "value": ["sulfa"]},
+            {"hlc": "1796342490000:00000:device-b", "value": []}
+          ]
+        }
+      }
+    },
+    {
+      "name": "an ordinary edit during a conflict replaces only the shown value",
+      "state": {
+        "values": {"allergies": []},
+        "clocks": {"allergies": "1796342490000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+            {"hlc": "1796342490000:00000:device-b", "value": []}
+          ]
+        }
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342550000:00000:device-d",
+            "fields": {"allergies": ["sulfa"]},
+            "base": {"allergies": ["1796342490000:00000:device-b"]}
+          },
+          "change": {
+            "fields": {"allergies": ["sulfa"]},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+                {"hlc": "1796342550000:00000:device-d", "value": ["sulfa"]}
+              ]
+            }
+          }
+        }
+      ],
+      "final": {
+        "values": {"allergies": ["sulfa"]},
+        "clocks": {"allergies": "1796342550000:00000:device-d"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+            {"hlc": "1796342550000:00000:device-d", "value": ["sulfa"]}
+          ]
+        }
+      }
+    },
+    {
+      "name": "two concurrent resolutions keep the conflict open",
+      "state": {
+        "values": {"allergies": []},
+        "clocks": {"allergies": "1796342490000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+            {"hlc": "1796342490000:00000:device-b", "value": []}
+          ]
+        }
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342520000:00000:device-c",
+            "fields": {"allergies": ["penicillin", "latex"]},
+            "base": {"allergies": ["1796342460000:00000:device-a", "1796342490000:00000:device-b"]}
+          },
+          "change": {"fields": {"allergies": ["penicillin", "latex"]}, "conflicts": {"allergies": []}}
+        },
+        {
+          "write": {
+            "hlc": "1796342530000:00000:device-d",
+            "fields": {"allergies": ["penicillin"]},
+            "base": {"allergies": ["1796342460000:00000:device-a", "1796342490000:00000:device-b"]}
+          },
+          "change": {
+            "fields": {"allergies": ["penicillin"]},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342520000:00000:device-c", "value": ["penicillin", "latex"]},
+                {"hlc": "1796342530000:00000:device-d", "value": ["penicillin"]}
+              ]
+            }
+          }
+        }
+      ],
+      "final": {
+        "values": {"allergies": ["penicillin"]},
+        "clocks": {"allergies": "1796342530000:00000:device-d"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342520000:00000:device-c", "value": ["penicillin", "latex"]},
+            {"hlc": "1796342530000:00000:device-d", "value": ["penicillin"]}
+          ]
+        }
+      }
+    },
+    {
+      "name": "candidates with equal values collapse into the newest",
+      "state": {
+        "values": {"allergies": ["penicillin"]},
+        "clocks": {"allergies": "1796342400000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342460000:00000:device-a",
+            "fields": {"allergies": ["penicillin", "latex"]},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {"fields": {"allergies": ["penicillin", "latex"]}}
+        },
+        {
+          "write": {
+            "hlc": "1796342490000:00000:device-b",
+            "fields": {"allergies": ["latex", "penicillin"]},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {"fields": {"allergies": ["latex", "penicillin"]}}
+        },
+        {
+          "write": {
+            "hlc": "1796342445000:00000:device-c",
+            "fields": {"allergies": ["penicillin", "latex"]},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": null
+        }
+      ],
+      "final": {
+        "values": {"allergies": ["latex", "penicillin"]},
+        "clocks": {"allergies": "1796342490000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "an edit that makes the remaining candidates agree closes the conflict",
+      "state": {
+        "values": {"allergies": []},
+        "clocks": {"allergies": "1796342490000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+            {"hlc": "1796342490000:00000:device-b", "value": []}
+          ]
+        }
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342550000:00000:device-c",
+            "fields": {"allergies": ["penicillin", "latex"]},
+            "base": {"allergies": ["1796342490000:00000:device-b"]}
+          },
+          "change": {"fields": {"allergies": ["penicillin", "latex"]}, "conflicts": {"allergies": []}}
+        }
+      ],
+      "final": {
+        "values": {"allergies": ["penicillin", "latex"]},
+        "clocks": {"allergies": "1796342550000:00000:device-c"},
+        "item_tags": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "null and the empty list are different values",
+      "state": {
+        "values": {"allergies": ["penicillin"]},
+        "clocks": {"allergies": "1796342400000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342460000:00000:device-a",
+            "fields": {"allergies": null},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {"fields": {"allergies": null}}
+        },
+        {
+          "write": {
+            "hlc": "1796342490000:00000:device-b",
+            "fields": {"allergies": []},
+            "base": {"allergies": ["1796342400000:00000:device-a"]}
+          },
+          "change": {
+            "fields": {"allergies": []},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342460000:00000:device-a", "value": null},
+                {"hlc": "1796342490000:00000:device-b", "value": []}
+              ]
+            }
+          }
+        }
+      ],
+      "final": {
+        "values": {"allergies": []},
+        "clocks": {"allergies": "1796342490000:00000:device-b"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342460000:00000:device-a", "value": null},
+            {"hlc": "1796342490000:00000:device-b", "value": []}
+          ]
+        }
+      }
+    },
+    {
+      "name": "applying the same write twice changes nothing",
+      "state": {
+        "values": {"allergies": ["penicillin"]},
+        "clocks": {"allergies": "1796342400000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {"hlc": "1796342460000:00000:device-a", "fields": {"allergies": ["penicillin", "latex"]}},
+          "change": {
+            "fields": {"allergies": ["penicillin", "latex"]},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342400000:00000:device-a", "value": ["penicillin"]},
+                {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]}
+              ]
+            }
+          }
+        },
+        {
+          "write": {"hlc": "1796342460000:00000:device-a", "fields": {"allergies": ["penicillin", "latex"]}},
+          "change": null
+        }
+      ],
+      "final": {
+        "values": {"allergies": ["penicillin", "latex"]},
+        "clocks": {"allergies": "1796342460000:00000:device-a"},
+        "item_tags": {},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342400000:00000:device-a", "value": ["penicillin"]},
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]}
+          ]
+        }
+      }
+    },
+    {
+      "name": "a create sets every field without a conflict",
+      "state": {"values": {}, "clocks": {}, "item_tags": {}, "conflicts": {}},
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342400000:00000:device-a",
+            "fields": {
+              "given_name": "Amara",
+              "family_name": "Okafor",
+              "sex": "female",
+              "allergies": ["penicillin"],
+              "tags": {"add": ["follow-up", "home-visit"]}
+            }
+          },
+          "change": {
+            "fields": {
+              "given_name": "Amara",
+              "family_name": "Okafor",
+              "sex": "female",
+              "allergies": ["penicillin"],
+              "tags": {"add": ["follow-up", "home-visit"]}
+            }
+          }
+        }
+      ],
+      "final": {
+        "values": {
+          "given_name": "Amara",
+          "family_name": "Okafor",
+          "sex": "female",
+          "allergies": ["penicillin"],
+          "tags": ["follow-up", "home-visit"]
+        },
+        "clocks": {
+          "given_name": "1796342400000:00000:device-a",
+          "family_name": "1796342400000:00000:device-a",
+          "sex": "1796342400000:00000:device-a",
+          "allergies": "1796342400000:00000:device-a"
+        },
+        "item_tags": {
+          "tags": {"follow-up": ["1796342400000:00000:device-a"], "home-visit": ["1796342400000:00000:device-a"]}
+        },
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "additions from two devices are both kept",
+      "state": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342400000:00000:device-a"]}},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {"hlc": "1796342460000:00000:device-a", "fields": {"tags": {"add": ["home-visit"]}}},
+          "change": {"fields": {"tags": {"add": ["home-visit"]}}}
+        },
+        {
+          "write": {"hlc": "1796342430000:00000:device-b", "fields": {"tags": {"add": ["hypertension-programme"]}}},
+          "change": {"fields": {"tags": {"add": ["hypertension-programme"]}}}
+        }
+      ],
+      "final": {
+        "values": {"tags": ["follow-up", "home-visit", "hypertension-programme"]},
+        "clocks": {},
+        "item_tags": {
+          "tags": {
+            "follow-up": ["1796342400000:00000:device-a"],
+            "home-visit": ["1796342460000:00000:device-a"],
+            "hypertension-programme": ["1796342430000:00000:device-b"]
+          }
+        },
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "a removal cancels the additions it saw",
+      "state": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342400000:00000:device-a"]}},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342460000:00000:device-a",
+            "fields": {"tags": {"remove": ["follow-up"]}},
+            "base": {"tags": ["1796342400000:00000:device-a"]}
+          },
+          "change": {"fields": {"tags": {"remove": ["follow-up"]}}, "base": {"tags": ["1796342400000:00000:device-a"]}}
+        }
+      ],
+      "final": {"values": {"tags": []}, "clocks": {}, "item_tags": {}, "conflicts": {}}
+    },
+    {
+      "name": "an addition beats a concurrent removal",
+      "state": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342460000:00000:device-a"]}},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {"hlc": "1796342430000:00000:device-b", "fields": {"tags": {"add": ["follow-up"]}}},
+          "change": {"fields": {"tags": {"add": ["follow-up"]}}}
+        },
+        {
+          "write": {
+            "hlc": "1796342490000:00000:device-c",
+            "fields": {"tags": {"remove": ["follow-up"]}},
+            "base": {"tags": ["1796342460000:00000:device-a"]}
+          },
+          "change": {"fields": {"tags": {"remove": ["follow-up"]}}, "base": {"tags": ["1796342460000:00000:device-a"]}}
+        }
+      ],
+      "final": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342430000:00000:device-b"]}},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "an addition beats a concurrent removal that arrives first",
+      "state": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342460000:00000:device-a"]}},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342490000:00000:device-c",
+            "fields": {"tags": {"remove": ["follow-up"]}},
+            "base": {"tags": ["1796342460000:00000:device-a"]}
+          },
+          "change": {"fields": {"tags": {"remove": ["follow-up"]}}, "base": {"tags": ["1796342460000:00000:device-a"]}}
+        },
+        {
+          "write": {"hlc": "1796342430000:00000:device-b", "fields": {"tags": {"add": ["follow-up"]}}},
+          "change": {"fields": {"tags": {"add": ["follow-up"]}}}
+        }
+      ],
+      "final": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342430000:00000:device-b"]}},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "removing an item that is not in the set changes nothing",
+      "state": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342400000:00000:device-a"]}},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342460000:00000:device-a",
+            "fields": {"tags": {"remove": ["home-visit"]}},
+            "base": {"tags": ["1796342400000:00000:device-a"]}
+          },
+          "change": null
+        }
+      ],
+      "final": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342400000:00000:device-a"]}},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "a removal without a base entry cancels nothing",
+      "state": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342400000:00000:device-a"]}},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {"hlc": "1796342460000:00000:device-a", "fields": {"tags": {"remove": ["follow-up"]}}},
+          "change": null
+        }
+      ],
+      "final": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342400000:00000:device-a"]}},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "one write adds and removes items",
+      "state": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342400000:00000:device-a"]}},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342460000:00000:device-a",
+            "fields": {"tags": {"add": ["home-visit"], "remove": ["follow-up"]}},
+            "base": {"tags": ["1796342400000:00000:device-a"]}
+          },
+          "change": {
+            "fields": {"tags": {"add": ["home-visit"], "remove": ["follow-up"]}},
+            "base": {"tags": ["1796342400000:00000:device-a"]}
+          }
+        }
+      ],
+      "final": {
+        "values": {"tags": ["home-visit"]},
+        "clocks": {},
+        "item_tags": {"tags": {"home-visit": ["1796342460000:00000:device-a"]}},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "items added by the same write are removed one at a time",
+      "state": {"values": {}, "clocks": {}, "item_tags": {}, "conflicts": {}},
+      "steps": [
+        {
+          "write": {"hlc": "1796342460000:00000:device-a", "fields": {"tags": {"add": ["home-visit", "follow-up"]}}},
+          "change": {"fields": {"tags": {"add": ["home-visit", "follow-up"]}}}
+        },
+        {
+          "write": {
+            "hlc": "1796342490000:00000:device-b",
+            "fields": {"tags": {"remove": ["home-visit"]}},
+            "base": {"tags": ["1796342460000:00000:device-a"]}
+          },
+          "change": {"fields": {"tags": {"remove": ["home-visit"]}}, "base": {"tags": ["1796342460000:00000:device-a"]}}
+        }
+      ],
+      "final": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342460000:00000:device-a"]}},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "an item can be added again after it was removed",
+      "state": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342400000:00000:device-a"]}},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342460000:00000:device-a",
+            "fields": {"tags": {"remove": ["follow-up"]}},
+            "base": {"tags": ["1796342400000:00000:device-a"]}
+          },
+          "change": {"fields": {"tags": {"remove": ["follow-up"]}}, "base": {"tags": ["1796342400000:00000:device-a"]}}
+        },
+        {
+          "write": {"hlc": "1796342490000:00000:device-a", "fields": {"tags": {"add": ["follow-up"]}}},
+          "change": {"fields": {"tags": {"add": ["follow-up"]}}}
+        }
+      ],
+      "final": {
+        "values": {"tags": ["follow-up"]},
+        "clocks": {},
+        "item_tags": {"tags": {"follow-up": ["1796342490000:00000:device-a"]}},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "sets are sorted by code point",
+      "state": {"values": {}, "clocks": {}, "item_tags": {}, "conflicts": {}},
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342460000:00000:device-a",
+            "fields": {"tags": {"add": ["zz", "Zz", "ก", "a", "😀", "Ａ"]}}
+          },
+          "change": {"fields": {"tags": {"add": ["zz", "Zz", "ก", "a", "😀", "Ａ"]}}}
+        }
+      ],
+      "final": {
+        "values": {"tags": ["Zz", "a", "zz", "ก", "Ａ", "😀"]},
+        "clocks": {},
+        "item_tags": {
+          "tags": {
+            "zz": ["1796342460000:00000:device-a"],
+            "Zz": ["1796342460000:00000:device-a"],
+            "\u0e01": ["1796342460000:00000:device-a"],
+            "a": ["1796342460000:00000:device-a"],
+            "\ud83d\ude00": ["1796342460000:00000:device-a"],
+            "\uff21": ["1796342460000:00000:device-a"]
+          }
+        },
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "fields with different policies merge independently in one write",
+      "state": {
+        "values": {"given_name": "Ama", "allergies": ["penicillin", "latex"], "tags": ["follow-up"]},
+        "clocks": {"given_name": "1796342520000:00000:device-a", "allergies": "1796342460000:00000:device-a"},
+        "item_tags": {"tags": {"follow-up": ["1796342400000:00000:device-a"]}},
+        "conflicts": {}
+      },
+      "steps": [
+        {
+          "write": {
+            "hlc": "1796342490000:00000:device-b",
+            "fields": {"given_name": "Amara", "allergies": [], "tags": {"add": ["home-visit"], "remove": ["follow-up"]}},
+            "base": {"allergies": ["1796342400000:00000:device-a"], "tags": ["1796342400000:00000:device-a"]}
+          },
+          "change": {
+            "fields": {"allergies": [], "tags": {"add": ["home-visit"], "remove": ["follow-up"]}},
+            "base": {"tags": ["1796342400000:00000:device-a"]},
+            "conflicts": {
+              "allergies": [
+                {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+                {"hlc": "1796342490000:00000:device-b", "value": []}
+              ]
+            }
+          }
+        }
+      ],
+      "final": {
+        "values": {"given_name": "Ama", "allergies": [], "tags": ["home-visit"]},
+        "clocks": {"given_name": "1796342520000:00000:device-a", "allergies": "1796342490000:00000:device-b"},
+        "item_tags": {"tags": {"home-visit": ["1796342490000:00000:device-b"]}},
+        "conflicts": {
+          "allergies": [
+            {"hlc": "1796342460000:00000:device-a", "value": ["penicillin", "latex"]},
+            {"hlc": "1796342490000:00000:device-b", "value": []}
+          ]
+        }
+      }
+    }
+  ]
+}
