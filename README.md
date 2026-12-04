@@ -100,7 +100,8 @@ make test   # go test -race ./...
 make lint   # golangci-lint run ./...
 FIELDSYNC_DATABASE_URL="postgres://..." make run   # listens on :8080
 
-curl http://localhost:8080/healthz
+curl http://localhost:8080/healthz   # the process is up
+curl http://localhost:8080/readyz    # the database is reachable (503 if not)
 ```
 
 Integration tests run against a real PostgreSQL and are skipped unless

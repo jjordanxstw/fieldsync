@@ -53,6 +53,10 @@ func (f *fakeStore) Pull(context.Context, int64, int) (store.PullPage, error) {
 	return store.PullPage{}, nil
 }
 
+func (f *fakeStore) Ping(context.Context) error {
+	return f.err
+}
+
 func newPushServer(t *testing.T, sync SyncStore) *httptest.Server {
 	t.Helper()
 	clock, err := hlc.NewClock("server",
