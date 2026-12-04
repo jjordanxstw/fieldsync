@@ -23,7 +23,8 @@ export function encodeColumn(field: FieldDef, value: FieldValue): SqlValue {
 /** Converts a column value back to a field value. */
 export function decodeColumn(field: FieldDef, value: SqlValue): FieldValue {
   if (value === null) {
-    return null;
+    // An add-wins set is never null: without items it is empty.
+    return field.policy === 'add_wins' ? [] : null;
   }
   return field.type === 'string_set' ? (JSON.parse(String(value)) as string[]) : value;
 }

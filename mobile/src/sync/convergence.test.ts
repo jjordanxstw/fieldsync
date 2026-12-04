@@ -76,7 +76,7 @@ function highestWriterState(server: FakeSyncServer): Map<string, Record<string, 
     for (const [name, value] of Object.entries(m.fields)) {
       if (!(name in record.hlcs) || m.hlc > record.hlcs[name]) {
         record.hlcs[name] = m.hlc;
-        record.values[name] = value;
+        record.values[name] = value as FieldValue;
       }
     }
     state.set(m.entity_id, record);
@@ -145,6 +145,7 @@ describe('convergence', () => {
               phone: null,
               village: null,
               allergies: null,
+              tags: [],
               ...values,
             }) as unknown as Patient,
         ),

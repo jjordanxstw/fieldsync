@@ -8,10 +8,13 @@ export type FieldType =
   'string' | 'enum' | 'integer' | 'decimal' | 'date' | 'timestamp' | 'string_set' | 'ref';
 
 /**
- * Conflict policy of a field. Phase 2 resolves `lww` and `review_required`
- * fields by last-writer-wins; `immutable` fields can only be set at creation.
+ * Conflict policy of a field (docs/sync-protocol.md#conflict-policies):
+ * `lww` takes the newest write, `immutable` fields can only be set at
+ * creation, `review_required` fields keep concurrent values as an open
+ * conflict for a person to resolve, and `add_wins` sets merge additions from
+ * every device.
  */
-export type Policy = 'lww' | 'immutable' | 'review_required';
+export type Policy = 'lww' | 'immutable' | 'review_required' | 'add_wins';
 
 export type EntityName = 'patient' | 'visit' | 'vitals' | 'note';
 
@@ -94,6 +97,7 @@ export const ENTITIES: readonly EntityDef[] = [
       string('phone', false, 30, 'lww'),
       string('village', false, 100, 'lww'),
       { name: 'allergies', type: 'string_set', required: false, policy: 'review_required' },
+      { name: 'tags', type: 'string_set', required: false, policy: 'add_wins' },
     ],
   },
   {
@@ -150,6 +154,11 @@ export function entity(name: EntityName): EntityDef {
     throw new Error(`unknown entity ${name}`);
   }
   return def;
+}
+
+/** Reports whether a mutation may name the writes it replaces for this field. */
+export function hasBase(field: FieldDef): boolean {
+  return field.policy === 'review_required' || field.policy === 'add_wins';
 }
 
 /** Returns a field of an entity, or `undefined`. */

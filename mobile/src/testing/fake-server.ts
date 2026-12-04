@@ -110,7 +110,7 @@ export class FakeSyncServer implements SyncTransport {
     }
 
     const record = existing ?? { values: {}, clocks: {} };
-    const won = applyLww(record.clocks, m.fields, m.hlc);
+    const won = applyLww(record.clocks, m.fields as Record<string, FieldValue>, m.hlc);
     Object.assign(record.values, won);
     this.records.set(key, record);
     this.applied.add(m.id);

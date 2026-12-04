@@ -12,14 +12,17 @@ import { appendToOutbox, countOutbox } from './outbox';
 import { applyFields, type ListOptions, listRecords, readRecord } from './records';
 import { setSyncState } from './sync-state';
 
-type NullableKeys<T> = { [K in keyof T]-?: null extends T[K] ? K : never }[keyof T];
+/** Nullable fields, and sets that are never null but start empty. */
+type OptionalKeys<T> = {
+  [K in keyof T]-?: null extends T[K] ? K : T[K] extends readonly string[] ? K : never;
+}[keyof T];
 
-/** Fields for creating a record: optional (nullable) fields may be left out. */
+/** Fields for creating a record: optional fields may be left out. */
 export type CreateInput<E extends EntityName> = Omit<
   EntityFields[E],
-  NullableKeys<EntityFields[E]>
+  OptionalKeys<EntityFields[E]>
 > &
-  Partial<Pick<EntityFields[E], NullableKeys<EntityFields[E]>>>;
+  Partial<Pick<EntityFields[E], OptionalKeys<EntityFields[E]>>>;
 
 /** Fields to change on an existing record. */
 export type UpdateInput<E extends EntityName> = Partial<EntityFields[E]>;
@@ -149,7 +152,13 @@ export class Repository {
       throw new InvalidWriteError(result.error);
     }
     const mutation = result.mutation;
-    await applyFields(tx, entity, entityId, mutation.fields, mutation.hlc);
+    await applyFields(
+      tx,
+      entity,
+      entityId,
+      mutation.fields as Record<string, FieldValue>,
+      mutation.hlc,
+    );
     await appendToOutbox(tx, mutation, this.now().toISOString());
     await setSyncState(tx, 'hlc_last', mutation.hlc);
   }

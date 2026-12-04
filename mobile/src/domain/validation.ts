@@ -7,12 +7,13 @@ import { tryParseHlc } from '../sync/hlc';
 import {
   type EntityDef,
   type FieldDef,
+  hasBase,
   lookupEntity,
   lookupField,
   MAX_SET_ITEM_LENGTH,
   MAX_SET_ITEMS,
 } from './schema';
-import type { FieldValue, Mutation, Op } from './types';
+import type { Base, MutationValue, Mutation, Op, SetOperation } from './types';
 
 /** Mutation-level error codes from docs/sync-protocol.md#errors. */
 export type ErrorCode =
@@ -38,7 +39,9 @@ export interface ValidationError {
 export type ValidationResult =
   { ok: true; mutation: Mutation } | { ok: false; error: ValidationError };
 
-const MEMBERS = new Set(['entity', 'entity_id', 'fields', 'hlc', 'id', 'op']);
+const MEMBERS = new Set(['base', 'entity', 'entity_id', 'fields', 'hlc', 'id', 'op']);
+/** Limit on the HLCs in one `base` entry. */
+export const MAX_BASE_HLCS = 100;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DATE_PATTERN = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/;
 const TIMESTAMP_PATTERN =
@@ -128,7 +131,7 @@ export function validateMutation(value: unknown): ValidationResult {
     return fail('invalid_mutation', 'fields', 'must be a non-empty object');
   }
 
-  const fields: Record<string, FieldValue> = {};
+  const fields: Record<string, MutationValue> = {};
   for (const name of Object.keys(rawFields).sort(compareCodePoints)) {
     const field = lookupField(entity.name, name);
     if (field === undefined) {
@@ -137,16 +140,25 @@ export function validateMutation(value: unknown): ValidationResult {
     if (op === 'update' && field.policy === 'immutable') {
       return fail('immutable_field', name, 'can only be set when the record is created');
     }
-    const error = validateFieldValue(field, rawFields[name]);
+    const error =
+      field.policy === 'add_wins'
+        ? validateSetOperation(field, rawFields[name], op)
+        : validateFieldValue(field, rawFields[name]);
     if (error !== null) {
       return { ok: false, error };
     }
-    fields[name] = rawFields[name] as FieldValue;
+    fields[name] = rawFields[name] as MutationValue;
   }
   if (op === 'create') {
     const missing = missingRequiredField(entity, fields);
     if (missing !== undefined) {
       return fail('missing_field', missing, `is required when creating a ${entity.name}`);
+    }
+  }
+  if (Object.hasOwn(value, 'base')) {
+    const error = validateBase(entity, op, value.hlc, fields, value.base);
+    if (error !== null) {
+      return { ok: false, error };
     }
   }
 
@@ -159,13 +171,115 @@ export function validateMutation(value: unknown): ValidationResult {
       op,
       hlc: value.hlc,
       fields,
+      ...(Object.hasOwn(value, 'base') ? { base: value.base as Base } : {}),
     },
   };
 }
 
+/**
+ * Validates the `base` member (docs/sync-protocol.md#validation, step 11).
+ * Every error names `base`.
+ */
+function validateBase(
+  entity: EntityDef,
+  op: Op,
+  hlc: string,
+  fields: Record<string, MutationValue>,
+  base: unknown,
+): ValidationError | null {
+  const error = (message: string): ValidationError => ({
+    code: 'invalid_mutation',
+    field: 'base',
+    message,
+  });
+  if (!isObject(base)) {
+    return error('must be an object');
+  }
+  for (const name of Object.keys(base).sort(compareCodePoints)) {
+    if (op !== 'update') {
+      return error('can only be given in an update');
+    }
+    const field = lookupField(entity.name, name);
+    if (field === undefined || !Object.hasOwn(fields, name)) {
+      return error(`names ${JSON.stringify(name)}, which the mutation does not set`);
+    }
+    if (!hasBase(field)) {
+      return error(`names ${JSON.stringify(name)}, whose policy ${field.policy} has no base`);
+    }
+    const clocks = base[name];
+    if (!Array.isArray(clocks) || !clocks.every((c) => typeof c === 'string')) {
+      return error(`must map ${JSON.stringify(name)} to a list of HLCs`);
+    }
+    if (clocks.length > MAX_BASE_HLCS) {
+      return error(`lists more than ${MAX_BASE_HLCS} HLCs for ${JSON.stringify(name)}`);
+    }
+    const seen = new Set<string>();
+    for (const clock of clocks as string[]) {
+      if (tryParseHlc(clock) === null) {
+        return error(`${JSON.stringify(clock)} is not an HLC timestamp`);
+      }
+      if (seen.has(clock)) {
+        return error(`lists ${clock} more than once for ${JSON.stringify(name)}`);
+      }
+      // Fixed-width HLC strings compare correctly with < (ASCII only).
+      if (!(clock < hlc)) {
+        return error(`${clock} is not before the mutation's hlc`);
+      }
+      seen.add(clock);
+    }
+  }
+  return null;
+}
+
+/**
+ * Validates the value of an `add_wins` field in a mutation of operation
+ * `op`: a set operation (docs/sync-protocol.md#set-operations). Returns
+ * `null` if it is valid, else an `invalid_field` error.
+ */
+export function validateSetOperation(
+  field: FieldDef,
+  value: unknown,
+  op: Op,
+): ValidationError | null {
+  const error = (message: string): ValidationError => ({
+    code: 'invalid_field',
+    field: field.name,
+    message,
+  });
+  if (!isObject(value)) {
+    return error('must be a set operation: an object with add and remove lists');
+  }
+  const unknownMember = Object.keys(value)
+    .sort(compareCodePoints)
+    .find((key) => key !== 'add' && key !== 'remove');
+  if (unknownMember !== undefined) {
+    return error(`set operations only have add and remove, not ${JSON.stringify(unknownMember)}`);
+  }
+  for (const name of ['add', 'remove'] as const) {
+    if (Object.hasOwn(value, name)) {
+      const listError = validateStringSet(value[name], error);
+      if (listError !== null) {
+        return listError;
+      }
+    }
+  }
+  const { add = [], remove = [] } = value as SetOperation;
+  if (add.length + remove.length === 0) {
+    return error('must add or remove at least one item');
+  }
+  if (op === 'create' && remove.length > 0) {
+    return error('cannot remove items when the record is created');
+  }
+  const both = remove.find((item) => add.includes(item));
+  if (both !== undefined) {
+    return error(`lists ${JSON.stringify(both)} in both add and remove`);
+  }
+  return null;
+}
+
 function missingRequiredField(
   entity: EntityDef,
-  fields: Record<string, FieldValue>,
+  fields: Record<string, MutationValue>,
 ): string | undefined {
   return entity.fields.find((f) => f.required && !Object.hasOwn(fields, f.name))?.name;
 }

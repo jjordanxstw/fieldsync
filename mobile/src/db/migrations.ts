@@ -107,10 +107,37 @@ CREATE TABLE rejected_mutations (
 ) STRICT;
 `;
 
+/**
+ * Protocol v2 (docs/sync-protocol.md#merging-writes): the add-wins
+ * `patient.tags` set, the addition tags of every add-wins item
+ * (`item_tags`: a JSON object mapping each field to an object of item to
+ * HLCs), the base clocks of queued and rejected mutations, and the open
+ * conflicts of review-required fields.
+ */
+const conflictPolicies = `
+ALTER TABLE outbox ADD COLUMN base TEXT; -- JSON object, or NULL
+ALTER TABLE rejected_mutations ADD COLUMN base TEXT; -- JSON object, or NULL
+ALTER TABLE patients ADD COLUMN tags TEXT; -- JSON array of strings
+ALTER TABLE patients ADD COLUMN item_tags TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE visits ADD COLUMN item_tags TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE vitals ADD COLUMN item_tags TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE notes ADD COLUMN item_tags TEXT NOT NULL DEFAULT '{}';
+
+-- Open conflicts of review-required fields, as this device last knew them.
+CREATE TABLE conflicts (
+  entity     TEXT NOT NULL,
+  entity_id  TEXT NOT NULL,
+  field      TEXT NOT NULL,
+  candidates TEXT NOT NULL, -- JSON array of {hlc, value}, in HLC order
+  PRIMARY KEY (entity, entity_id, field)
+) STRICT;
+`;
+
 /** Every migration, in order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: 'records, outbox and sync state', sql: initialSchema },
   { version: 2, name: 'rejected mutations', sql: rejectedMutations },
+  { version: 3, name: 'conflict policies', sql: conflictPolicies },
 ];
 
 /** Returns the database's current schema version. */
