@@ -1,0 +1,121 @@
+# fieldsync
+
+[![Server](https://github.com/jjordanxstw/fieldsync/actions/workflows/server.yml/badge.svg)](https://github.com/jjordanxstw/fieldsync/actions/workflows/server.yml)
+[![Mobile](https://github.com/jjordanxstw/fieldsync/actions/workflows/mobile.yml/badge.svg)](https://github.com/jjordanxstw/fieldsync/actions/workflows/mobile.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Offline-first data collection for mobile health clinics. A React Native app
+that keeps working with no signal, and a Go sync server that merges everyone's
+changes when devices reconnect.
+
+> **Status:** early development. The project skeleton and CI are in place;
+> work starts at [Phase 1](#roadmap).
+
+## Why
+
+Mobile health units visit villages where the network is slow or missing.
+Health workers still need to register patients, record vitals and write visit
+notes, and several workers may edit the same patient record while offline.
+When they reconnect, every device has to end up with the same data, without
+silently losing a clinical edit.
+
+fieldsync is designed around that problem:
+
+- **Offline by default.** The app reads and writes a local SQLite database.
+  The network is only used to sync.
+- **Sync that converges.** After syncing, every device holds the same data,
+  whatever order the changes arrived in.
+- **Conflicts handled per field.** Most fields merge automatically.
+  Clinically sensitive fields (allergies, medications) are flagged for a
+  health worker to review instead of being overwritten.
+
+> All data in this project is synthetic. It is a portfolio and learning
+> project, not a certified medical records system.
+
+## Architecture
+
+```text
++----------------- Device -----------------+          +----------- Server -----------+
+| React Native app (Expo)                  |   push   | Go sync API                  |
+|  - UI reads only from local SQLite       | -------> |  - applies mutations         |
+|  - every write also appends a mutation   |          |    (idempotent, per-field    |
+|    to the outbox (one transaction)       |   pull   |     conflict policies)       |
+|  - sync worker pushes, then pulls        | <------- |  - append-only change log    |
++------------------------------------------+          | PostgreSQL                   |
+                                                      +------------------------------+
+```
+
+Read [docs/architecture.md](docs/architecture.md) for the full design and
+[docs/adr/](docs/adr/) for the decisions behind it.
+
+## Roadmap
+
+- [x] **Phase 0 - Foundations:** Go server and Expo app skeletons, CI, docs
+- [ ] **Phase 1 - Local-first data layer:** domain model (patients, visits,
+      vitals, notes), SQLite schema and migrations on the device, mutation
+      outbox
+- [ ] **Phase 2 - Sync protocol v1:** push and pull endpoints, idempotent
+      mutations, server change log with cursors, PostgreSQL storage
+- [ ] **Phase 3 - Conflict resolution:** hybrid logical clocks, field-level
+      last-writer-wins, per-field policies, conflict review screen
+- [ ] **Phase 4 - Proving it works:** deterministic simulation tests (many
+      devices, random offline edits, dropped connections) that check every
+      replica converges; k6 load tests
+- [ ] **Phase 5 - Production concerns:** device authentication, multi-clinic
+      tenancy, encryption at rest on the device, OpenTelemetry tracing,
+      deployment
+
+## Repository layout
+
+```text
+server/   Go sync server (module github.com/jjordanxstw/fieldsync/server)
+mobile/   React Native app (Expo, TypeScript)
+docs/     Architecture overview and decision records
+```
+
+## Getting started
+
+### Prerequisites
+
+- Go 1.27 or newer
+- Node.js 24 (see `mobile/.nvmrc`) and npm
+- [golangci-lint](https://golangci-lint.run/) v2, to lint the server
+- Docker (optional), to build the server image
+
+### Server
+
+```bash
+cd server
+make test   # go test -race ./...
+make lint   # golangci-lint run ./...
+make run    # listens on :8080
+
+curl http://localhost:8080/healthz
+```
+
+Configuration comes from environment variables:
+
+| Variable | Default | Description |
+|---|---|---|
+| `FIELDSYNC_ADDR` | `:8080` | Address the HTTP server listens on |
+| `FIELDSYNC_SHUTDOWN_TIMEOUT` | `10s` | Maximum time allowed for graceful shutdown |
+
+### Mobile
+
+```bash
+cd mobile
+npm install
+npm start           # Expo dev server; open in Expo Go or a simulator
+npm run lint
+npm run typecheck
+npm test
+```
+
+## Contributing
+
+The development workflow, branch naming and commit conventions are described
+in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
