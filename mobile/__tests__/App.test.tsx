@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import App from '../App';
 import { peekOutbox } from '../src/data/outbox';
+import { SyncHttpError } from '../src/sync/transport';
 import { openTestStore, type TestStore } from '../src/testing/store';
 
 jest.mock(
@@ -92,6 +93,33 @@ describe('App', () => {
 
     expect(screen.getByRole('button', { name: 'Add patient' })).toBeOnTheScreen();
     expect(await store.repo.pendingCount()).toBe(0);
+  });
+
+  it('hides the sync button when no server is configured', async () => {
+    await renderApp();
+    await screen.findByText('No patients yet.');
+    expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
+  });
+
+  it('syncs on request and reports the result', async () => {
+    const sync = jest.fn().mockResolvedValue({ pushed: 1, rejected: 0, pulled: 3 });
+    store.sync = { sync };
+    await renderApp();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sync now' }));
+
+    expect(await screen.findByText('Synced: 1 sent, 3 received.')).toBeOnTheScreen();
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains a failed sync', async () => {
+    store.sync = { sync: jest.fn().mockRejectedValue(new SyncHttpError(422, 'clock_drift', 'x')) };
+    await renderApp();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sync now' }));
+
+    expect(await screen.findByText(/clock is ahead of the server/)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
   });
 
   it('reports a database that cannot be opened', async () => {
