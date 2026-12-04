@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import App from '../App';
+import { peekOutbox } from '../src/data/outbox';
 import { openTestStore, type TestStore } from '../src/testing/store';
 
 jest.mock(
@@ -28,5 +29,73 @@ describe('App', () => {
     expect(screen.getByText('Offline-first field data collection')).toBeOnTheScreen();
     expect(await screen.findByText('No patients yet.')).toBeOnTheScreen();
     expect(screen.getByText('All changes are saved on this device.')).toBeOnTheScreen();
+  });
+
+  it('registers a patient offline and queues the change for sync', async () => {
+    await renderApp();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add patient' }));
+
+    await fireEvent.changeText(screen.getByLabelText('Given name'), ' Amara ');
+    await fireEvent.changeText(screen.getByLabelText('Family name'), 'Okafor');
+    await fireEvent.press(screen.getByRole('radio', { name: 'female' }));
+    await fireEvent.changeText(screen.getByLabelText('Date of birth (optional)'), '1990-05-17');
+    await fireEvent.changeText(
+      screen.getByLabelText('Allergies (optional)'),
+      'penicillin, peanuts, penicillin',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Save patient' }));
+
+    expect(await screen.findByText('Okafor, Amara')).toBeOnTheScreen();
+    expect(screen.getByText('female · born 1990-05-17')).toBeOnTheScreen();
+    expect(screen.getByText('Allergies: penicillin, peanuts')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Saved on this device. 1 change is waiting to sync.'),
+    ).toBeOnTheScreen();
+
+    const [entry] = await peekOutbox(store.db, 10);
+    expect(entry.mutation).toMatchObject({
+      entity: 'patient',
+      op: 'create',
+      fields: {
+        given_name: 'Amara',
+        family_name: 'Okafor',
+        sex: 'female',
+        date_of_birth: '1990-05-17',
+        allergies: ['penicillin', 'peanuts'],
+      },
+    });
+  });
+
+  it('explains invalid input and saves nothing', async () => {
+    await renderApp();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add patient' }));
+
+    await fireEvent.changeText(screen.getByLabelText('Date of birth (optional)'), '17/05/1990');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save patient' }));
+
+    expect(screen.getByText('Enter a given name (up to 100 characters).')).toBeOnTheScreen();
+    expect(screen.getByText('Enter a family name (up to 100 characters).')).toBeOnTheScreen();
+    expect(screen.getByText('Choose one.')).toBeOnTheScreen();
+    expect(screen.getByText('Use the form YYYY-MM-DD, for example 1990-05-17.')).toBeOnTheScreen();
+    expect(await store.repo.pendingCount()).toBe(0);
+
+    // Editing a field clears its message.
+    await fireEvent.changeText(screen.getByLabelText('Given name'), 'Amara');
+    expect(screen.queryByText('Enter a given name (up to 100 characters).')).toBeNull();
+  });
+
+  it('closes the form without saving on cancel', async () => {
+    await renderApp();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add patient' }));
+    await fireEvent.changeText(screen.getByLabelText('Given name'), 'Amara');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('button', { name: 'Add patient' })).toBeOnTheScreen();
+    expect(await store.repo.pendingCount()).toBe(0);
+  });
+
+  it('reports a database that cannot be opened', async () => {
+    await render(<App openStore={() => Promise.reject(new Error('disk full'))} />);
+    expect(await screen.findByText('The local database could not be opened.')).toBeOnTheScreen();
   });
 });
