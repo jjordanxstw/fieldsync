@@ -48,11 +48,15 @@ This document describes how fieldsync is meant to work. Parts marked
 
 ### Sync server (`server/`)
 
-- **HTTP API**: standard library `net/http` with method-based routing.
-  Today it serves `GET /healthz` only.
-- **Mutation applier** *(planned)*: validates mutations, drops duplicates by
-  mutation ID, applies each field's conflict policy and appends accepted
-  changes to the change log, all in one PostgreSQL transaction.
+- **HTTP API**: standard library `net/http` with method-based routing:
+  `GET /healthz` and `POST /v1/sync/push`. Request envelopes, size limits and
+  clock drift are checked before anything is applied.
+- **Mutation applier**: validates mutations, drops duplicates by mutation
+  ID, runs the server-side checks (record exists, references exist), applies
+  field-level last-writer-wins and appends accepted changes to the change
+  log, all in one PostgreSQL transaction. A transaction-level advisory lock
+  serializes pushes so the change log commits in sequence order
+  ([ADR 0006](adr/0006-serialize-pushes-with-an-advisory-lock.md)).
 - **Storage**: PostgreSQL through pgx, with SQL migrations embedded in the
   binary and applied by goose
   ([ADR 0005](adr/0005-postgresql-access-with-pgx-and-goose-migrations.md)).
