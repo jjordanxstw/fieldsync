@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Go sync server skeleton: configuration from environment variables,
+  `GET /healthz`, graceful shutdown and a distroless container image.
+- Expo (React Native, TypeScript) app skeleton with ESLint, Prettier and Jest.
+- CI workflows for the server and the mobile app, plus Dependabot.
+- README, architecture overview, decision records and contributing guide.
