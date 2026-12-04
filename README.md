@@ -86,7 +86,8 @@ testdata/ Test vectors shared by the Go and TypeScript test suites
 - Go 1.27 or newer
 - Node.js 24 (see `mobile/.nvmrc`) and npm
 - [golangci-lint](https://golangci-lint.run/) v2, to lint the server
-- Docker (optional), to build the server image
+- Docker (optional), to build the server image and run PostgreSQL for the
+  integration tests
 
 ### Server
 
@@ -97,6 +98,16 @@ make lint   # golangci-lint run ./...
 make run    # listens on :8080
 
 curl http://localhost:8080/healthz
+```
+
+Integration tests run against a real PostgreSQL and are skipped unless
+`FIELDSYNC_TEST_DATABASE_URL` is set. Each test creates and drops its own
+schema:
+
+```bash
+docker run -d --name fieldsync-pg -p 5432:5432   -e POSTGRES_USER=fieldsync -e POSTGRES_PASSWORD=fieldsync   -e POSTGRES_DB=fieldsync_test postgres:17
+export FIELDSYNC_TEST_DATABASE_URL="postgres://fieldsync:fieldsync@localhost:5432/fieldsync_test?sslmode=disable"
+make test
 ```
 
 Configuration comes from environment variables:
