@@ -31,9 +31,13 @@ This document describes how fieldsync is meant to work. Parts marked
   ([ADR 0004](adr/0004-sqlite-interface-tested-with-node-sqlite.md)).
   Versioned migrations create one table per entity, the outbox and the sync
   state. The UI only ever reads from here.
-- **Repository layer** *(planned)*: each write updates the local tables and
-  appends a mutation to the outbox in the same SQLite transaction, so the two
-  can never disagree.
+- **Repository layer**: each write validates the mutation with the shared
+  protocol rules, updates the local tables and appends the mutation to the
+  outbox in the same SQLite transaction, so the two can never disagree. Each
+  row stores the HLC of the write that set each field (`field_hlcs`), and
+  local writes and pulled changes go through the same last-writer-wins
+  function. The device ID and the last HLC are saved in `sync_state`, so the
+  clock never repeats a timestamp after a restart.
 - **Sync worker** *(planned)*: when the device is online, it pushes outbox
   mutations in batches, then pulls server changes since its last cursor and
   applies them locally.

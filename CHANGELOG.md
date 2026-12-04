@@ -25,3 +25,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shared vectors as the server.
 - App: local SQLite database (expo-sqlite) behind a small interface, with
   versioned schema migrations; tests run against `node:sqlite`.
+- App: repository layer that writes each record and its outbox mutation in
+  one transaction, with a persisted device ID and clock.
