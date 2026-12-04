@@ -1,11 +1,14 @@
 /**
- * Simulation: several devices edit patients offline with skewed clocks and
- * sync over a network that loses requests and responses. After everyone has
- * synced twice with a working network, every device must hold exactly the
- * server's data. The random seed is fixed, so failures are reproducible.
+ * Simulation: several devices edit patients offline with skewed clocks,
+ * resolve the conflicts they see, and sync over a network that loses
+ * requests and responses. After everyone has synced twice with a working
+ * network, every device must hold exactly the server's data and open
+ * conflicts. The random seed is fixed, so failures are reproducible.
  */
+import { listConflicts } from '../data/conflicts';
 import { listRejected } from '../data/outbox';
-import type { FieldValue, Patient } from '../domain/types';
+import { lookupField } from '../domain/schema';
+import type { Candidate, FieldValue, Patient, SetOperation } from '../domain/types';
 import { FakeSyncServer } from '../testing/fake-server';
 import { type Random, seededRandom } from '../testing/random';
 import { BASE_TIME, openTestStore, sequentialIds, type TestStore } from '../testing/store';
@@ -15,6 +18,7 @@ import type { SyncTransport } from './transport';
 const villages = ['Riverside', 'Hilltop', 'Lakeside', null];
 const allergyOptions = [[], ['penicillin'], ['latex', 'peanuts'], null];
 const names = ['Amara', 'Somchai', 'Lee', 'Nadia', 'Tomas'];
+const tagOptions = [[], ['follow-up'], ['follow-up', 'home-visit'], ['home-visit', 'pregnant']];
 
 /** Loses a request before it reaches the server, or the reply after. */
 function lossy(server: FakeSyncServer, random: Random, lossRate: number): SyncTransport {
@@ -40,6 +44,8 @@ interface Device {
   reliable: SyncClient;
 }
 
+const stats = { resolutions: 0, openConflicts: 0 };
+
 async function randomEdit(device: Device, random: Random): Promise<void> {
   const known = await device.store.repo.list('patient');
   if (known.length === 0 || random.int(4) === 0) {
@@ -50,8 +56,21 @@ async function randomEdit(device: Device, random: Random): Promise<void> {
     });
     return;
   }
+  const conflicts = await device.store.repo.conflicts();
+  if (conflicts.length > 0 && random.int(2) === 0) {
+    // A health worker picks one of the competing values, or merges them.
+    const conflict = random.pick(conflicts);
+    const values = conflict.candidates.map((c) => c.value);
+    const merged = [...new Set(values.flatMap((v) => (Array.isArray(v) ? v : [])))];
+    const choice = random.int(4) === 0 ? merged : random.pick(values);
+    await device.store.repo.resolveConflict('patient', conflict.entityId, conflict.field, choice);
+    stats.resolutions++;
+    return;
+  }
   const target = random.pick(known);
   const edits: Partial<Patient>[] = [
+    { tags: random.pick(tagOptions) },
+    { allergies: random.pick(allergyOptions) },
     { given_name: random.pick(names) },
     { village: random.pick(villages) },
     { allergies: random.pick(allergyOptions) },
@@ -62,18 +81,34 @@ async function randomEdit(device: Device, random: Random): Promise<void> {
 }
 
 /**
- * The state that field-level last-writer-wins must produce: for every field,
- * the value from the applied write with the highest HLC, whatever order the
- * writes arrived in.
+ * The state the conflict policies must produce, whatever order the writes
+ * arrived in: for every last-writer-wins or review-required field, the value
+ * from the applied write with the highest HLC; for every add-wins set, the
+ * items with an addition that no removal cancelled.
  */
-function highestWriterState(server: FakeSyncServer): Map<string, Record<string, FieldValue>> {
+function expectedState(server: FakeSyncServer): Map<string, Record<string, FieldValue>> {
   const state = new Map<
     string,
     { values: Record<string, FieldValue>; hlcs: Record<string, string> }
   >();
+  const additions = new Map<string, Map<string, Set<string>>>();
   for (const m of server.appliedMutations) {
     const record = state.get(m.entity_id) ?? { values: {}, hlcs: {} };
     for (const [name, value] of Object.entries(m.fields)) {
+      if (lookupField(m.entity, name)?.policy === 'add_wins') {
+        const items = additions.get(m.entity_id) ?? new Map<string, Set<string>>();
+        const operation = value as SetOperation;
+        for (const item of operation.remove ?? []) {
+          for (const tag of m.base?.[name] ?? []) {
+            items.get(item)?.delete(tag);
+          }
+        }
+        for (const item of operation.add ?? []) {
+          items.set(item, (items.get(item) ?? new Set()).add(m.hlc));
+        }
+        additions.set(m.entity_id, items);
+        continue;
+      }
       if (!(name in record.hlcs) || m.hlc > record.hlcs[name]) {
         record.hlcs[name] = m.hlc;
         record.values[name] = value as FieldValue;
@@ -81,7 +116,23 @@ function highestWriterState(server: FakeSyncServer): Map<string, Record<string, 
     }
     state.set(m.entity_id, record);
   }
+  for (const [id, items] of additions) {
+    state.get(id)!.values.tags = [...items]
+      .filter(([, tags]) => tags.size > 0)
+      .map(([item]) => item)
+      .sort();
+  }
   return new Map([...state].map(([id, r]) => [id, r.values]));
+}
+
+async function deviceConflicts(
+  store: TestStore,
+): Promise<Map<string, Record<string, Candidate[]>>> {
+  const out = new Map<string, Record<string, Candidate[]>>();
+  for (const c of await listConflicts(store.db)) {
+    out.set(c.entityId, { ...out.get(c.entityId), [c.field]: c.candidates });
+  }
+  return out;
 }
 
 function asComparable(patients: Patient[]): Record<string, Patient> {
@@ -151,14 +202,24 @@ describe('convergence', () => {
         ),
       );
       expect(Object.keys(expected).length).toBeGreaterThan(0);
-      // Late pushes from devices with skewed clocks must not beat newer writes.
-      expect(server.snapshot('patient')).toEqual(highestWriterState(server));
+      // Late pushes from devices with skewed clocks must not beat newer
+      // writes, and concurrent tag additions must survive removals.
+      expect(server.snapshot('patient')).toEqual(expectedState(server));
+      const conflicts = server.conflictSnapshot('patient');
+      stats.openConflicts += conflicts.size;
       for (const device of devices) {
         expect(await device.store.repo.pendingCount()).toBe(0);
         expect(await listRejected(device.store.db)).toEqual([]);
         expect(asComparable(await device.store.repo.list('patient'))).toEqual(expected);
+        expect(await deviceConflicts(device.store)).toEqual(conflicts);
       }
       await Promise.all(devices.map((d) => d.store.db.close()));
     },
   );
+
+  // Guards against a simulation that never reaches the interesting cases.
+  it('opened and resolved conflicts along the way', () => {
+    expect(stats.resolutions).toBeGreaterThan(10);
+    expect(stats.openConflicts).toBeGreaterThan(0);
+  });
 });
