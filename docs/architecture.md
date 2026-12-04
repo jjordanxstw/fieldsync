@@ -44,50 +44,39 @@ This document describes how fieldsync is meant to work. Parts marked
 - **Change log** *(planned)*: an append-only table with an increasing
   sequence number. Clients ask for "everything after cursor N".
 
-## Data model (first sketch)
+## Data model
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| Clinic | id, name | Tenant boundary |
-| Patient | id, clinic_id, name, date_of_birth, sex, allergies | `allergies` needs review on conflict |
-| Visit | id, patient_id, visited_at, location | |
-| Vitals | id, visit_id, blood_pressure, pulse, temperature, weight | |
-| Note | id, visit_id, author_id, body | Append-only: notes are added, never merged |
+| Clinic | id, name | Tenant boundary *(planned, Phase 5)* |
+| Patient | id, given_name, family_name, sex, date_of_birth, phone, village, allergies | `allergies` needs review on conflict |
+| Visit | id, patient_id, visited_at, location, reason | |
+| Vitals | id, visit_id, recorded_at, systolic_mmhg, diastolic_mmhg, pulse_bpm, temperature_c, weight_kg | |
+| Note | id, visit_id, author, body, written_at | Append-only: notes are added, never merged |
 
 IDs are UUIDv7 values generated on the device, so records can be created
-offline without asking the server for an ID.
+offline without asking the server for an ID. Field types, bounds and
+conflict policies are listed in the
+[protocol spec](sync-protocol.md#data-model).
 
-## Sync protocol (draft)
+## Sync protocol
 
-The design is described in
+The full specification is in [sync-protocol.md](sync-protocol.md), and the
+design behind it in
 [ADR 0002](adr/0002-change-based-sync-with-field-level-conflict-policies.md).
+In short:
 
-**Push:** `POST /v1/sync/push`
-
-```jsonc
-{
-  "device_id": "0193a6f2-...",
-  "mutations": [
-    {
-      "id": "0193a6f3-...",          // UUIDv7, used for idempotency
-      "entity": "patient",
-      "entity_id": "0193a6f1-...",
-      "op": "upsert",
-      "fields": { "name": "...", "allergies": ["penicillin"] },
-      "hlc": "1764806400000:0003:device-a"
-    }
-  ]
-}
-```
-
-The response says which mutations were applied, which had already been seen,
-and which produced conflicts.
-
-**Pull:** `GET /v1/sync/pull?cursor=1234&limit=500`
-
-Returns changes with a sequence number greater than the cursor, plus the next
-cursor. The client saves the new cursor only after it has applied the whole
-page.
+- **Push** (`POST /v1/sync/push`): the device sends up to 200 outbox
+  mutations, oldest first. Each mutation names one record, the fields that
+  changed and an HLC timestamp such as
+  `1796342400000:00042:01a23e59-c400-7000-8000-00000000000a`. The server
+  answers `applied`, `duplicate` or `rejected` for each one.
+- **Pull** (`GET /v1/sync/pull?cursor=...&limit=100`): the device fetches the
+  changes after its cursor, applies them and saves the new cursor in the same
+  transaction.
+- Shared test vectors in [`testdata/`](../testdata/) keep the Go and
+  TypeScript implementations in agreement
+  ([ADR 0003](adr/0003-written-protocol-spec-with-shared-test-vectors.md)).
 
 ## Conflict resolution (draft)
 
