@@ -1,7 +1,7 @@
 /** The outbox: mutations made on this device that the server has not acknowledged yet. */
 import type { SqlExecutor } from '../db/database';
 import type { EntityName } from '../domain/schema';
-import type { Mutation, Op } from '../domain/types';
+import type { Base, Mutation, Op } from '../domain/types';
 import type { ValidationError } from '../domain/validation';
 
 /** A mutation as stored in the outbox. */
@@ -20,7 +20,32 @@ interface OutboxRow {
   op: Op;
   hlc: string;
   fields: string;
+  base: string | null;
   created_at: string;
+}
+
+function encodeBase(mutation: Mutation): string | null {
+  return mutation.base === undefined ? null : JSON.stringify(mutation.base);
+}
+
+function decodeMutation(row: {
+  mutation_id: string;
+  entity: EntityName;
+  entity_id: string;
+  op: Op;
+  hlc: string;
+  fields: string;
+  base: string | null;
+}): Mutation {
+  return {
+    id: row.mutation_id,
+    entity: row.entity,
+    entity_id: row.entity_id,
+    op: row.op,
+    hlc: row.hlc,
+    fields: JSON.parse(row.fields) as Mutation['fields'],
+    ...(row.base === null ? {} : { base: JSON.parse(row.base) as Base }),
+  };
 }
 
 /** Appends a mutation to the outbox. Call it in the transaction that made the write. */
@@ -30,8 +55,8 @@ export async function appendToOutbox(
   createdAt: string,
 ): Promise<void> {
   await db.run(
-    `INSERT INTO outbox (mutation_id, entity, entity_id, op, hlc, fields, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO outbox (mutation_id, entity, entity_id, op, hlc, fields, base, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       mutation.id,
       mutation.entity,
@@ -39,6 +64,7 @@ export async function appendToOutbox(
       mutation.op,
       mutation.hlc,
       JSON.stringify(mutation.fields),
+      encodeBase(mutation),
       createdAt,
     ],
   );
@@ -47,21 +73,14 @@ export async function appendToOutbox(
 /** Returns up to `limit` of the oldest outbox entries, oldest first. */
 export async function peekOutbox(db: SqlExecutor, limit: number): Promise<OutboxEntry[]> {
   const rows = await db.all<OutboxRow>(
-    `SELECT seq, mutation_id, entity, entity_id, op, hlc, fields, created_at
+    `SELECT seq, mutation_id, entity, entity_id, op, hlc, fields, base, created_at
      FROM outbox ORDER BY seq LIMIT ?`,
     [limit],
   );
   return rows.map((row) => ({
     seq: row.seq,
     createdAt: row.created_at,
-    mutation: {
-      id: row.mutation_id,
-      entity: row.entity,
-      entity_id: row.entity_id,
-      op: row.op,
-      hlc: row.hlc,
-      fields: JSON.parse(row.fields) as Mutation['fields'],
-    },
+    mutation: decodeMutation(row),
   }));
 }
 
@@ -95,8 +114,8 @@ export async function moveToRejected(
   const m = entry.mutation;
   await db.run(
     `INSERT OR REPLACE INTO rejected_mutations
-       (mutation_id, entity, entity_id, op, hlc, fields, error_code, error_field, error_message, rejected_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (mutation_id, entity, entity_id, op, hlc, fields, base, error_code, error_field, error_message, rejected_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       m.id,
       m.entity,
@@ -104,6 +123,7 @@ export async function moveToRejected(
       m.op,
       m.hlc,
       JSON.stringify(m.fields),
+      encodeBase(m),
       error.code,
       error.field ?? null,
       error.message,
@@ -122,20 +142,14 @@ export async function listRejected(db: SqlExecutor): Promise<RejectedMutation[]>
     op: Op;
     hlc: string;
     fields: string;
+    base: string | null;
     error_code: ValidationError['code'];
     error_field: string | null;
     error_message: string;
     rejected_at: string;
   }>('SELECT * FROM rejected_mutations ORDER BY rejected_at, mutation_id');
   return rows.map((row) => ({
-    mutation: {
-      id: row.mutation_id,
-      entity: row.entity,
-      entity_id: row.entity_id,
-      op: row.op,
-      hlc: row.hlc,
-      fields: JSON.parse(row.fields) as Mutation['fields'],
-    },
+    mutation: decodeMutation(row),
     error: {
       code: row.error_code,
       message: row.error_message,
@@ -143,4 +157,36 @@ export async function listRejected(db: SqlExecutor): Promise<RejectedMutation[]>
     },
     rejectedAt: row.rejected_at,
   }));
+}
+
+/** Number of rejected mutations waiting for review. */
+export async function countRejected(db: SqlExecutor): Promise<number> {
+  const row = await db.first<{ count: number }>('SELECT count(*) AS count FROM rejected_mutations');
+  return row?.count ?? 0;
+}
+
+/**
+ * Moves a rejected mutation back to the end of the outbox, unchanged, so the
+ * next sync pushes it again. Useful when the rejection depended on the
+ * server's state (`not_found`, `invalid_reference`). Returns `false` if there
+ * is no such rejected mutation.
+ */
+export async function requeueRejected(
+  db: SqlExecutor,
+  mutationId: string,
+  createdAt: string,
+): Promise<boolean> {
+  const [entry] = (await listRejected(db)).filter((r) => r.mutation.id === mutationId);
+  if (entry === undefined) {
+    return false;
+  }
+  await db.run('DELETE FROM rejected_mutations WHERE mutation_id = ?', [mutationId]);
+  await appendToOutbox(db, entry.mutation, createdAt);
+  return true;
+}
+
+/** Forgets a rejected mutation. Returns `false` if there is no such mutation. */
+export async function discardRejected(db: SqlExecutor, mutationId: string): Promise<boolean> {
+  const result = await db.run('DELETE FROM rejected_mutations WHERE mutation_id = ?', [mutationId]);
+  return result.changes > 0;
 }

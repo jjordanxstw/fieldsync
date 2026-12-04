@@ -112,14 +112,15 @@ export function applyWrite(entity: EntityDef, state: RecordState, write: Write):
 /**
  * Applies a pulled change (docs/sync-protocol.md#applying-changes): fields
  * by last-writer-wins, set operations with the tags the change cancelled,
- * and the server's conflict states as they are.
+ * and the server's conflict states as they are. Returns the fields that
+ * changed and the conflict states that were taken over.
  */
 export function applyChange(
   entity: EntityDef,
   state: RecordState,
   change: Pick<Change, 'hlc' | 'fields' | 'base' | 'conflicts'>,
-): void {
-  const scratch: Effect = { fields: {}, base: {}, conflicts: {} };
+): Effect {
+  const effect: Effect = { fields: {}, base: {}, conflicts: {} };
   for (const field of entity.fields) {
     if (!Object.hasOwn(change.fields, field.name)) {
       continue;
@@ -127,9 +128,9 @@ export function applyChange(
     const value = change.fields[field.name];
     if (field.policy === 'add_wins') {
       const seen = change.base?.[field.name] ?? [];
-      applySetOperation(state, scratch, field.name, value as SetOperation, change.hlc, seen);
+      applySetOperation(state, effect, field.name, value as SetOperation, change.hlc, seen);
     } else {
-      applyLastWriter(state, scratch, field.name, value as FieldValue, change.hlc);
+      applyLastWriter(state, effect, field.name, value as FieldValue, change.hlc);
     }
   }
   for (const field of entity.fields) {
@@ -142,7 +143,9 @@ export function applyChange(
     } else {
       state.conflicts[field.name] = candidates;
     }
+    effect.conflicts[field.name] = candidates;
   }
+  return effect;
 }
 
 function applyLastWriter(

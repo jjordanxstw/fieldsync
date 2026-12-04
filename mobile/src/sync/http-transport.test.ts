@@ -16,7 +16,7 @@ describe('createHttpTransport', () => {
 
     expect(response.server_hlc).toBe('1796342400000:00000:server');
     const [url, init] = fetchFn.mock.calls[0];
-    expect(url).toBe('https://sync.example.test/v1/sync/push');
+    expect(url).toBe('https://sync.example.test/v2/sync/push');
     expect(init).toMatchObject({
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -30,7 +30,7 @@ describe('createHttpTransport', () => {
     );
     await createHttpTransport('https://sync.example.test', fetchFn).pull('', 100);
     expect(fetchFn.mock.calls[0][0]).toBe(
-      'https://sync.example.test/v1/sync/pull?cursor=&limit=100',
+      'https://sync.example.test/v2/sync/pull?cursor=&limit=100',
     );
   });
 

@@ -36,7 +36,7 @@ export function createHttpTransport(baseUrl: string, fetchFn: Fetch = fetch): Sy
 
   return {
     push(body: PushRequest) {
-      return request<PushResponse>('/v1/sync/push', {
+      return request<PushResponse>('/v2/sync/push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -44,7 +44,7 @@ export function createHttpTransport(baseUrl: string, fetchFn: Fetch = fetch): Sy
     },
     pull(cursor: string, limit: number) {
       const query = new URLSearchParams({ cursor, limit: String(limit) });
-      return request<PullResponse>(`/v1/sync/pull?${query.toString()}`);
+      return request<PullResponse>(`/v2/sync/pull?${query.toString()}`);
     },
   };
 }

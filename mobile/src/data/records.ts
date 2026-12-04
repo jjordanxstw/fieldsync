@@ -1,16 +1,27 @@
 /**
  * Generic storage of synced records. Every entity table has one column per
- * schema field plus `field_hlcs`, the HLC of the write that last set each
- * field. Local writes and pulled changes both go through `applyFields`, so
- * every replica applies the same last-writer-wins rule.
+ * schema field, plus `field_hlcs` (the HLC of the write that last set each
+ * field) and `item_tags` (the addition tags of add-wins sets). Open conflicts
+ * live in the `conflicts` table. Local writes and pulled changes both go
+ * through the merge functions of `domain/merge`, so every replica applies the
+ * same rules (docs/sync-protocol.md#merging-writes).
  *
  * Table and column names in the SQL below come from the schema, never from
  * input, and the schema tests check that they are plain identifiers.
  */
 import type { SqlExecutor, SqlValue } from '../db/database';
-import { applyLww, type FieldClocks } from '../domain/lww';
+import {
+  applyChange,
+  applyWrite,
+  type Effect,
+  emptyState,
+  type ItemTags,
+  type RecordState,
+  type Write,
+} from '../domain/merge';
 import { entity as entityDef, type EntityName, type FieldDef } from '../domain/schema';
-import type { EntityRecord, FieldValue } from '../domain/types';
+import type { Change, EntityRecord, FieldValue } from '../domain/types';
+import { readConflicts, saveConflicts } from './conflicts';
 
 /** Converts a field value to its column value. */
 export function encodeColumn(field: FieldDef, value: FieldValue): SqlValue {
@@ -88,56 +99,114 @@ export async function listRecords<E extends EntityName>(
   return rows.map((row) => decodeRow(name, row));
 }
 
+/** Encodes item tags as stored in `item_tags`. */
+function encodeItemTags(itemTags: Record<string, ItemTags>): string {
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(itemTags).map(([field, tags]) => [field, Object.fromEntries(tags)]),
+    ),
+  );
+}
+
+/** Decodes `item_tags`. Items are user input, so they become `Map` keys. */
+function decodeItemTags(json: string): Record<string, ItemTags> {
+  const parsed = JSON.parse(json) as Record<string, Record<string, string[]>>;
+  return Object.fromEntries(
+    Object.entries(parsed).map(([field, items]) => [field, new Map(Object.entries(items))]),
+  );
+}
+
 /**
- * Applies a write with timestamp `hlc` to a record with field-level
- * last-writer-wins, creating the record if it does not exist. Fields that are
- * not in the schema are ignored. Returns the fields that won.
+ * Reads what merging a write into a record needs: its values, field clocks,
+ * item tags and open conflicts. Returns `null` if the record does not exist.
  */
-export async function applyFields(
+export async function readState(
   db: SqlExecutor,
   name: EntityName,
   id: string,
-  fields: Record<string, FieldValue>,
-  hlc: string,
-): Promise<Record<string, FieldValue>> {
+): Promise<RecordState | null> {
   const def = entityDef(name);
-  const known: Record<string, FieldValue> = {};
-  for (const field of def.fields) {
-    if (Object.hasOwn(fields, field.name)) {
-      known[field.name] = fields[field.name];
-    }
-  }
-
-  const row = await db.first<{ field_hlcs: string }>(
-    `SELECT field_hlcs FROM ${def.table} WHERE id = ?`,
+  const row = await db.first<Row>(
+    `SELECT ${columnList(name)}, field_hlcs, item_tags FROM ${def.table} WHERE id = ?`,
     [id],
   );
-  const clocks = (row === null ? {} : JSON.parse(row.field_hlcs)) as FieldClocks;
-  const won = applyLww(clocks, known, hlc);
-  const names = def.fields.map((f) => f.name).filter((n) => Object.hasOwn(won, n));
-  if (names.length === 0) {
-    return won;
-  }
-  const values = names.map((n) =>
-    encodeColumn(
-      def.fields.find((f) => f.name === n)!,
-      won[n],
-    ),
-  );
-
   if (row === null) {
-    const placeholders = names.map(() => '?').join(', ');
-    await db.run(
-      `INSERT INTO ${def.table} (id, ${names.join(', ')}, field_hlcs) VALUES (?, ${placeholders}, ?)`,
-      [id, ...values, JSON.stringify(clocks)],
-    );
-  } else {
-    const assignments = names.map((n) => `${n} = ?`).join(', ');
-    await db.run(`UPDATE ${def.table} SET ${assignments}, field_hlcs = ? WHERE id = ?`, [
-      ...values,
-      JSON.stringify(clocks),
-      id,
-    ]);
+    return null;
   }
-  return won;
+  const values: Record<string, FieldValue> = {};
+  for (const field of def.fields) {
+    values[field.name] = decodeColumn(field, row[field.name] ?? null);
+  }
+  return {
+    values,
+    clocks: JSON.parse(String(row.field_hlcs)) as Record<string, string>,
+    itemTags: decodeItemTags(String(row.item_tags)),
+    conflicts: await readConflicts(db, name, id),
+  };
+}
+
+/**
+ * Saves the fields an effect changed, with the record's clocks and item
+ * tags, and the conflicts it changed.
+ */
+async function saveEffect(
+  db: SqlExecutor,
+  name: EntityName,
+  id: string,
+  state: RecordState,
+  effect: Effect,
+  exists: boolean,
+): Promise<void> {
+  const def = entityDef(name);
+  const changed = def.fields.filter((f) => Object.hasOwn(effect.fields, f.name));
+  if (changed.length > 0) {
+    const names = changed.map((f) => f.name);
+    const values: SqlValue[] = changed.map((f) => encodeColumn(f, state.values[f.name] ?? null));
+    const system = [JSON.stringify(state.clocks), encodeItemTags(state.itemTags)];
+    if (exists) {
+      const assignments = names.map((n) => `${n} = ?`).join(', ');
+      await db.run(
+        `UPDATE ${def.table} SET ${assignments}, field_hlcs = ?, item_tags = ? WHERE id = ?`,
+        [...values, ...system, id],
+      );
+    } else {
+      const placeholders = names.map(() => '?').join(', ');
+      await db.run(
+        `INSERT INTO ${def.table} (id, ${names.join(', ')}, field_hlcs, item_tags)
+         VALUES (?, ${placeholders}, ?, ?)`,
+        [id, ...values, ...system],
+      );
+    }
+  }
+  await saveConflicts(db, name, id, effect.conflicts);
+}
+
+/**
+ * Merges a local write into a record with each field's conflict policy,
+ * creating the record if it does not exist, and returns what changed.
+ * Fields that are not in the schema are ignored.
+ */
+export async function applyWriteToRecord(
+  db: SqlExecutor,
+  name: EntityName,
+  id: string,
+  write: Write,
+): Promise<Effect> {
+  const current = await readState(db, name, id);
+  const state = current ?? emptyState();
+  const effect = applyWrite(entityDef(name), state, write);
+  await saveEffect(db, name, id, state, effect, current !== null);
+  return effect;
+}
+
+/**
+ * Applies a pulled change to its record (docs/sync-protocol.md#applying-changes),
+ * creating the record if it does not exist, and returns what changed.
+ */
+export async function applyChangeToRecord(db: SqlExecutor, change: Change): Promise<Effect> {
+  const current = await readState(db, change.entity, change.entity_id);
+  const state = current ?? emptyState();
+  const effect = applyChange(entityDef(change.entity), state, change);
+  await saveEffect(db, change.entity, change.entity_id, state, effect, current !== null);
+  return effect;
 }

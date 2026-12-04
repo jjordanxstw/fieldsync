@@ -3,11 +3,10 @@
  * as described in docs/sync-protocol.md#client-behaviour.
  */
 import { moveToRejected, type OutboxEntry, peekOutbox, removeFromOutbox } from '../data/outbox';
-import { applyFields } from '../data/records';
+import { applyChangeToRecord } from '../data/records';
 import { getSyncState, setSyncState } from '../data/sync-state';
 import type { SqlDatabase, SqlExecutor } from '../db/database';
 import { lookupEntity } from '../domain/schema';
-import type { FieldValue } from '../domain/types';
 import type { HybridLogicalClock } from './hlc';
 import type { PushResponse, SyncTransport } from './transport';
 
@@ -137,8 +136,7 @@ export class SyncClient {
         for (const change of page.changes) {
           // Entity types added by a newer server are skipped, not fatal.
           if (lookupEntity(change.entity) !== undefined) {
-            const fields = change.fields as Record<string, FieldValue>;
-            await applyFields(tx, change.entity, change.entity_id, fields, change.hlc);
+            await applyChangeToRecord(tx, change);
           }
         }
         await this.observe(tx, [...page.changes.map((c) => c.hlc), page.server_hlc]);
