@@ -153,6 +153,16 @@ describe('App', () => {
     expect(sync).toHaveBeenCalledTimes(1);
   });
 
+  it('syncs on its own when automatic sync is on', async () => {
+    const sync = jest.fn().mockResolvedValue({ pushed: 0, rejected: 0, pulled: 2 });
+    store.sync = { sync };
+    store.autoSyncIntervalMs = 20;
+    await renderApp();
+
+    expect(await screen.findByText('Synced: 0 sent, 2 received.')).toBeOnTheScreen();
+    expect(sync).toHaveBeenCalled();
+  });
+
   it('explains a failed sync', async () => {
     store.sync = { sync: jest.fn().mockRejectedValue(new SyncHttpError(422, 'clock_drift', 'x')) };
     await renderApp();
