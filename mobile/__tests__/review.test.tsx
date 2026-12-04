@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import App from '../App';
-import { peekOutbox } from '../src/data/outbox';
+import { moveToRejected, peekOutbox } from '../src/data/outbox';
 import { applyChangeToRecord, readState } from '../src/data/records';
 import type { CreateInput } from '../src/data/repository';
 import { BASE_TIME, openTestStore, type TestStore } from '../src/testing/store';
@@ -21,7 +21,7 @@ const otherDevice = '01a23933-6800-7000-8000-0000000000b2';
 /** A write from another device, a second before this device's first write. */
 const otherHlc = `${BASE_TIME - 1000}:00000:${otherDevice}`;
 
-describe('reviewing conflicts', () => {
+describe('reviewing conflicts and rejected changes', () => {
   let store: TestStore;
 
   beforeEach(async () => {
@@ -104,5 +104,54 @@ describe('reviewing conflicts', () => {
 
     expect(await screen.findByText('No conflicts to review.')).toBeOnTheScreen();
     expect((await store.repo.get('patient', id))?.allergies).toEqual(['latex', 'penicillin']);
+  });
+
+  describe('rejected changes', () => {
+    async function rejectFirst() {
+      const [entry] = await peekOutbox(store.db, 1);
+      await moveToRejected(
+        store.db,
+        entry,
+        { code: 'not_found', message: 'patient does not exist' },
+        '2026-12-04T08:30:00.000Z',
+      );
+    }
+
+    it('sends a rejected change again', async () => {
+      await store.repo.create('patient', amara);
+      await rejectFirst();
+      await renderApp();
+
+      await fireEvent.press(await screen.findByRole('button', { name: 'Rejected changes (1)' }));
+      expect(await screen.findByText('New patient: Okafor, Amara')).toBeOnTheScreen();
+      expect(screen.getByText(/Given name: Amara; Family name: Okafor/)).toBeOnTheScreen();
+      expect(screen.getByText(/The server does not have this record/)).toBeOnTheScreen();
+      expect(screen.getByText('Rejected 2026-12-04 08:30 UTC')).toBeOnTheScreen();
+
+      await fireEvent.press(
+        screen.getByRole('button', { name: 'Send again: New patient: Okafor, Amara' }),
+      );
+
+      expect(await screen.findByText(/sent again with the next sync/)).toBeOnTheScreen();
+      expect(await screen.findByText('No rejected changes.')).toBeOnTheScreen();
+      expect(await store.repo.pendingCount()).toBe(1);
+    });
+
+    it('discards a rejected change', async () => {
+      await store.repo.create('patient', amara);
+      await rejectFirst();
+      await renderApp();
+
+      await fireEvent.press(await screen.findByRole('button', { name: 'Rejected changes (1)' }));
+      await fireEvent.press(
+        await screen.findByRole('button', { name: 'Discard: New patient: Okafor, Amara' }),
+      );
+
+      expect(await screen.findByText(/Change discarded/)).toBeOnTheScreen();
+      expect(await store.repo.rejectedCount()).toBe(0);
+      expect(await store.repo.pendingCount()).toBe(0);
+      await fireEvent.press(screen.getByRole('button', { name: 'Back to patients' }));
+      expect(screen.queryByRole('button', { name: /Rejected changes/ })).toBeNull();
+    });
   });
 });

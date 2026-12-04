@@ -1,4 +1,11 @@
-import { describeOrigin, describeValue, fieldLabel, mergeCandidates } from './review-labels';
+import {
+  describeMutation,
+  describeOrigin,
+  describeRejection,
+  describeValue,
+  fieldLabel,
+  mergeCandidates,
+} from './review-labels';
 
 describe('review labels', () => {
   it('names fields as people read them', () => {
@@ -34,5 +41,27 @@ describe('review labels', () => {
         { hlc: 'c', value: ['latex', 'sulfa'] },
       ]),
     ).toEqual(['latex', 'penicillin', 'sulfa']);
+  });
+
+  it('summarizes a mutation, set operations included', () => {
+    expect(
+      describeMutation({
+        id: 'm',
+        entity: 'patient',
+        entity_id: 'p',
+        op: 'update',
+        hlc: '1796376600000:00000:a',
+        fields: { village: null, tags: { add: ['follow-up'], remove: ['home-visit'] } },
+      }),
+    ).toBe('Village: Not recorded; Tags: +follow-up −home-visit');
+  });
+
+  it('explains rejections that depend on the server, and passes others through', () => {
+    expect(describeRejection({ code: 'not_found', message: 'x' })).toMatch(
+      /does not have this record/,
+    );
+    expect(
+      describeRejection({ code: 'invalid_field', field: 'sex', message: 'must be one of f, m' }),
+    ).toBe('The server found an invalid value: must be one of f, m.');
   });
 });
