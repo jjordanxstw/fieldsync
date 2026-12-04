@@ -49,8 +49,10 @@ This document describes how fieldsync is meant to work. Parts marked
 ### Sync server (`server/`)
 
 - **HTTP API**: standard library `net/http` with method-based routing:
-  `GET /healthz` and `POST /v1/sync/push`. Request envelopes, size limits and
-  clock drift are checked before anything is applied.
+  `GET /healthz`, `POST /v1/sync/push` and `GET /v1/sync/pull`. Request
+  envelopes, size limits and clock drift are checked before anything is
+  applied. Pull pages through the change log with opaque cursors (the
+  sequence number of the last change returned).
 - **Mutation applier**: validates mutations, drops duplicates by mutation
   ID, runs the server-side checks (record exists, references exist), applies
   field-level last-writer-wins and appends accepted changes to the change

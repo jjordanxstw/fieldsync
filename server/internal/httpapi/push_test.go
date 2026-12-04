@@ -49,6 +49,10 @@ func (f *fakeStore) Push(_ context.Context, deviceID string, mutations []json.Ra
 	return out, nil
 }
 
+func (f *fakeStore) Pull(context.Context, int64, int) (store.PullPage, error) {
+	return store.PullPage{}, nil
+}
+
 func newPushServer(t *testing.T, sync SyncStore) *httptest.Server {
 	t.Helper()
 	clock, err := hlc.NewClock("server",
