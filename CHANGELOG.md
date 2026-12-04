@@ -27,3 +27,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   versioned schema migrations; tests run against `node:sqlite`.
 - App: repository layer that writes each record and its outbox mutation in
   one transaction, with a persisted device ID and clock.
+- App: patient list and registration form that work offline and show how
+  many changes are waiting to sync.
