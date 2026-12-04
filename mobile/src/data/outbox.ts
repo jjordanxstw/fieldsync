@@ -2,6 +2,7 @@
 import type { SqlExecutor } from '../db/database';
 import type { EntityName } from '../domain/schema';
 import type { Mutation, Op } from '../domain/types';
+import type { ValidationError } from '../domain/validation';
 
 /** A mutation as stored in the outbox. */
 export interface OutboxEntry {
@@ -68,4 +69,78 @@ export async function peekOutbox(db: SqlExecutor, limit: number): Promise<Outbox
 export async function countOutbox(db: SqlExecutor): Promise<number> {
   const row = await db.first<{ count: number }>('SELECT count(*) AS count FROM outbox');
   return row?.count ?? 0;
+}
+
+/** Removes acknowledged mutations from the outbox. */
+export async function removeFromOutbox(db: SqlExecutor, seqs: readonly number[]): Promise<void> {
+  for (const seq of seqs) {
+    await db.run('DELETE FROM outbox WHERE seq = ?', [seq]);
+  }
+}
+
+/** A mutation the server rejected, kept for review. */
+export interface RejectedMutation {
+  mutation: Mutation;
+  error: ValidationError;
+  rejectedAt: string;
+}
+
+/** Moves a rejected mutation from the outbox to `rejected_mutations`. */
+export async function moveToRejected(
+  db: SqlExecutor,
+  entry: OutboxEntry,
+  error: ValidationError,
+  rejectedAt: string,
+): Promise<void> {
+  const m = entry.mutation;
+  await db.run(
+    `INSERT OR REPLACE INTO rejected_mutations
+       (mutation_id, entity, entity_id, op, hlc, fields, error_code, error_field, error_message, rejected_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      m.id,
+      m.entity,
+      m.entity_id,
+      m.op,
+      m.hlc,
+      JSON.stringify(m.fields),
+      error.code,
+      error.field ?? null,
+      error.message,
+      rejectedAt,
+    ],
+  );
+  await removeFromOutbox(db, [entry.seq]);
+}
+
+/** Lists rejected mutations, oldest first. */
+export async function listRejected(db: SqlExecutor): Promise<RejectedMutation[]> {
+  const rows = await db.all<{
+    mutation_id: string;
+    entity: EntityName;
+    entity_id: string;
+    op: Op;
+    hlc: string;
+    fields: string;
+    error_code: ValidationError['code'];
+    error_field: string | null;
+    error_message: string;
+    rejected_at: string;
+  }>('SELECT * FROM rejected_mutations ORDER BY rejected_at, mutation_id');
+  return rows.map((row) => ({
+    mutation: {
+      id: row.mutation_id,
+      entity: row.entity,
+      entity_id: row.entity_id,
+      op: row.op,
+      hlc: row.hlc,
+      fields: JSON.parse(row.fields) as Mutation['fields'],
+    },
+    error: {
+      code: row.error_code,
+      message: row.error_message,
+      ...(row.error_field === null ? {} : { field: row.error_field }),
+    },
+    rejectedAt: row.rejected_at,
+  }));
 }

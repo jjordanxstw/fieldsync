@@ -88,9 +88,29 @@ CREATE TABLE sync_state (
 ) STRICT;
 `;
 
+/**
+ * Mutations the server rejected. They leave the outbox so later mutations can
+ * sync, and wait here for a person to review them.
+ */
+const rejectedMutations = `
+CREATE TABLE rejected_mutations (
+  mutation_id   TEXT PRIMARY KEY NOT NULL,
+  entity        TEXT NOT NULL,
+  entity_id     TEXT NOT NULL,
+  op            TEXT NOT NULL,
+  hlc           TEXT NOT NULL,
+  fields        TEXT NOT NULL, -- JSON object
+  error_code    TEXT NOT NULL,
+  error_field   TEXT,
+  error_message TEXT NOT NULL,
+  rejected_at   TEXT NOT NULL
+) STRICT;
+`;
+
 /** Every migration, in order. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: 'records, outbox and sync state', sql: initialSchema },
+  { version: 2, name: 'rejected mutations', sql: rejectedMutations },
 ];
 
 /** Returns the database's current schema version. */
