@@ -45,6 +45,23 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fieldsync
+          POSTGRES_PASSWORD: fieldsync
+          POSTGRES_DB: fieldsync_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fieldsync -d fieldsync_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Integration tests run against this database and skip without it.
+      FIELDSYNC_TEST_DATABASE_URL: postgres://fieldsync:fieldsync@localhost:5432/fieldsync_test?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
