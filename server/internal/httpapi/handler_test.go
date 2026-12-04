@@ -2,14 +2,17 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
+	"github.com/jjordanxstw/fieldsync/server/internal/store/storetest"
 )
 
 func newTestServer(t *testing.T) *httptest.Server {
@@ -67,5 +70,45 @@ func TestHealthzRejectsOtherMethods(t *testing.T) {
 
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusMethodNotAllowed)
+	}
+}
+
+func TestReadyz(t *testing.T) {
+	tests := []struct {
+		name   string
+		store  SyncStore
+		status int
+	}{
+		{"database reachable", &fakeStore{}, http.StatusOK},
+		{"database down", &fakeStore{err: errors.New("connection refused")}, http.StatusServiceUnavailable},
+		{"no database", nil, http.StatusServiceUnavailable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := newPushServer(t, tt.store)
+			resp := doRequest(t, srv, http.MethodGet, "/readyz")
+			defer func() { _ = resp.Body.Close() }()
+			if resp.StatusCode != tt.status {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tt.status)
+			}
+			if tt.status != http.StatusOK {
+				if got := decodeError(t, resp); got.Code != "unavailable" || strings.Contains(got.Message, "refused") {
+					t.Errorf("error = %+v; want code unavailable without internal details", got)
+				}
+			}
+		})
+	}
+}
+
+func TestReadyzEndToEnd(t *testing.T) {
+	srv := newPushServer(t, storetest.New(t))
+	resp := doRequest(t, srv, http.MethodGet, "/readyz")
+	defer func() { _ = resp.Body.Close() }()
+	var body healthResponse
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || body.Status != "ready" {
+		t.Errorf("status %d, body %+v", resp.StatusCode, body)
 	}
 }
