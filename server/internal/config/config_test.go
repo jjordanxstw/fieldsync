@@ -6,6 +6,7 @@ import (
 )
 
 func TestFromEnvDefaults(t *testing.T) {
+	t.Setenv("FIELDSYNC_DATABASE_URL", "postgres://localhost/fieldsync")
 	t.Setenv("FIELDSYNC_ADDR", "")
 	t.Setenv("FIELDSYNC_SHUTDOWN_TIMEOUT", "")
 
@@ -22,6 +23,7 @@ func TestFromEnvDefaults(t *testing.T) {
 }
 
 func TestFromEnvOverrides(t *testing.T) {
+	t.Setenv("FIELDSYNC_DATABASE_URL", "postgres://localhost/fieldsync")
 	t.Setenv("FIELDSYNC_ADDR", "127.0.0.1:9000")
 	t.Setenv("FIELDSYNC_SHUTDOWN_TIMEOUT", "3s")
 
@@ -49,6 +51,7 @@ func TestFromEnvRejectsInvalidShutdownTimeout(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("FIELDSYNC_DATABASE_URL", "postgres://localhost/fieldsync")
 			t.Setenv("FIELDSYNC_SHUTDOWN_TIMEOUT", tt.value)
 
 			if _, err := FromEnv(); err == nil {
