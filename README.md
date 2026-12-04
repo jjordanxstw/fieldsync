@@ -8,8 +8,9 @@ Offline-first data collection for mobile health clinics. A React Native app
 that keeps working with no signal, and a Go sync server that merges everyone's
 changes when devices reconnect.
 
-> **Status:** early development. The project skeleton and CI are in place;
-> work starts at [Phase 1](#roadmap).
+> **Status:** early development. The local-first data layer (Phase 1) is
+> done: the app stores patients offline and queues every change in an outbox.
+> Work continues with the sync protocol ([Phase 2](#roadmap)).
 
 ## Why
 
@@ -51,13 +52,17 @@ Read [docs/architecture.md](docs/architecture.md) for the full design and
 ## Roadmap
 
 - [x] **Phase 0 - Foundations:** Go server and Expo app skeletons, CI, docs
-- [ ] **Phase 1 - Local-first data layer:** domain model (patients, visits,
+- [x] **Phase 1 - Local-first data layer:** [sync protocol
+      spec](docs/sync-protocol.md) with shared test vectors, hybrid logical
+      clocks (moved here from Phase 3), domain model (patients, visits,
       vitals, notes), SQLite schema and migrations on the device, mutation
-      outbox
+      outbox, patient list and registration screen
 - [ ] **Phase 2 - Sync protocol v1:** push and pull endpoints, idempotent
-      mutations, server change log with cursors, PostgreSQL storage
-- [ ] **Phase 3 - Conflict resolution:** hybrid logical clocks, field-level
-      last-writer-wins, per-field policies, conflict review screen
+      mutations, field-level last-writer-wins, server change log with
+      cursors, PostgreSQL storage, sync client in the app
+- [ ] **Phase 3 - Conflict resolution:** per-field policies beyond
+      last-writer-wins (review required, add-wins sets), conflict review
+      screen
 - [ ] **Phase 4 - Proving it works:** deterministic simulation tests (many
       devices, random offline edits, dropped connections) that check every
       replica converges; k6 load tests
@@ -70,7 +75,8 @@ Read [docs/architecture.md](docs/architecture.md) for the full design and
 ```text
 server/   Go sync server (module github.com/jjordanxstw/fieldsync/server)
 mobile/   React Native app (Expo, TypeScript)
-docs/     Architecture overview and decision records
+docs/     Architecture overview, sync protocol spec and decision records
+testdata/ Test vectors shared by the Go and TypeScript test suites
 ```
 
 ## Getting started

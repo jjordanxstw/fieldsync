@@ -38,6 +38,10 @@ This document describes how fieldsync is meant to work. Parts marked
   local writes and pulled changes go through the same last-writer-wins
   function. The device ID and the last HLC are saved in `sync_state`, so the
   clock never repeats a timestamp after a restart.
+- **Screens**: a patient list and a registration form. They read and write
+  only through the repository, so they work the same with or without a
+  network. Form input is checked with the same field rules the server
+  applies.
 - **Sync worker** *(planned)*: when the device is online, it pushes outbox
   mutations in batches, then pulls server changes since its last cursor and
   applies them locally.
