@@ -1,9 +1,10 @@
 /**
- * Plain-language labels for the review screens: field names, values, and
- * where and when a value was written.
+ * Plain-language labels for the review screens: field names, values, where
+ * and when a value was written, and why the server rejected a change.
  */
-import type { Candidate, FieldValue } from '../domain/types';
-import { compareCodePoints } from '../domain/validation';
+import { lookupEntity } from '../domain/schema';
+import type { Candidate, FieldValue, Mutation, SetOperation } from '../domain/types';
+import { compareCodePoints, type ValidationError } from '../domain/validation';
 import { tryParseHlc } from '../sync/hlc';
 
 const fieldLabels: Record<string, string> = {
@@ -60,4 +61,39 @@ export function mergeCandidates(candidates: readonly Candidate[]): string[] {
     }
   }
   return [...items].sort(compareCodePoints);
+}
+
+function describeChange(value: Mutation['fields'][string]): string {
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    const op = value as SetOperation;
+    return [...(op.add ?? []).map((i) => `+${i}`), ...(op.remove ?? []).map((i) => `−${i}`)].join(
+      ' ',
+    );
+  }
+  return describeValue(value as FieldValue);
+}
+
+/**
+ * The fields a mutation sets, in schema order, as
+ * "Village: Riverside; Tags: +follow-up".
+ */
+export function describeMutation(mutation: Mutation): string {
+  const order = (lookupEntity(mutation.entity)?.fields ?? []).map((f) => f.name);
+  const rank = (field: string) => (order.includes(field) ? order.indexOf(field) : order.length);
+  return Object.keys(mutation.fields)
+    .sort((a, b) => rank(a) - rank(b))
+    .map((field) => `${fieldLabel(field)}: ${describeChange(mutation.fields[field])}`)
+    .join('; ');
+}
+
+const errorMessages: Partial<Record<ValidationError['code'], string>> = {
+  not_found: 'The server does not have this record. Its first save may have been rejected.',
+  invalid_reference: 'The server does not have a record this change refers to.',
+  already_exists: 'The server already has a record with this ID.',
+  invalid_hlc: 'The change was signed with a different device ID.',
+};
+
+/** Why the server rejected a change. */
+export function describeRejection(error: ValidationError): string {
+  return errorMessages[error.code] ?? `The server found an invalid value: ${error.message}.`;
 }

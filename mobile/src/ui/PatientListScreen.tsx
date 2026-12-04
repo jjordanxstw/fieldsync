@@ -20,15 +20,17 @@ function describe(patient: Patient): string {
 
 interface Props {
   onReviewConflicts?: () => void;
+  onReviewRejected?: () => void;
 }
 
 /** Lists the patients stored on this device, and registers and edits them. */
-export function PatientListScreen({ onReviewConflicts }: Props) {
+export function PatientListScreen({ onReviewConflicts, onReviewRejected }: Props) {
   const { repo, sync } = useStore();
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [pending, setPending] = useState(0);
   // Fields with an open conflict, by patient ID.
   const [conflicts, setConflicts] = useState<Map<string, string[]>>(new Map());
+  const [rejected, setRejected] = useState(0);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Patient | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -59,8 +61,9 @@ export function PatientListScreen({ onReviewConflicts }: Props) {
       repo.list('patient', { orderBy: ['family_name', 'given_name'] }),
       repo.pendingCount(),
       repo.conflicts(),
+      repo.rejectedCount(),
     ]).then(
-      ([list, count, open]) => {
+      ([list, count, open, rejectedCount]) => {
         if (!cancelled) {
           const byPatient = new Map<string, string[]>();
           for (const c of open) {
@@ -69,6 +72,7 @@ export function PatientListScreen({ onReviewConflicts }: Props) {
           setPatients(list);
           setPending(count);
           setConflicts(byPatient);
+          setRejected(rejectedCount);
           setLoadError(false);
         }
       },
@@ -124,6 +128,15 @@ export function PatientListScreen({ onReviewConflicts }: Props) {
           <Text style={styles.attentionText}>
             Review conflicts ({[...conflicts.values()].flat().length})
           </Text>
+        </Pressable>
+      )}
+      {rejected > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onReviewRejected}
+          style={[styles.syncButton, styles.attention]}
+        >
+          <Text style={styles.attentionText}>Rejected changes ({rejected})</Text>
         </Pressable>
       )}
       {adding || editing !== null ? (

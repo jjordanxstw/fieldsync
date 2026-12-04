@@ -2,8 +2,9 @@ import { useState } from 'react';
 
 import { ConflictReviewScreen } from './ConflictReviewScreen';
 import { PatientListScreen } from './PatientListScreen';
+import { RejectedChangesScreen } from './RejectedChangesScreen';
 
-type View = 'patients' | 'conflicts';
+type View = 'patients' | 'conflicts' | 'rejected';
 
 /**
  * Switches between the patient list and the review screens. The app has only
@@ -17,5 +18,13 @@ export function MainScreen() {
   if (view === 'conflicts') {
     return <ConflictReviewScreen onDone={back} />;
   }
-  return <PatientListScreen onReviewConflicts={() => setView('conflicts')} />;
+  if (view === 'rejected') {
+    return <RejectedChangesScreen onDone={back} />;
+  }
+  return (
+    <PatientListScreen
+      onReviewConflicts={() => setView('conflicts')}
+      onReviewRejected={() => setView('rejected')}
+    />
+  );
 }
