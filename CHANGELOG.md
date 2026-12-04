@@ -54,6 +54,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server, the device keeps open conflicts, edits send base clocks and set
   operations, conflicts can be resolved offline, and rejected changes can be
   queued again or discarded.
+- App: patients can be edited, including their tags; an edit only sends
+  the fields that changed.
+- App: a conflict review screen that shows the competing values of each
+  open conflict and where they came from, and keeps one value or every item
+  of competing sets.
+- App: a review screen for changes the server rejected, which can be sent
+  again or discarded.
 
 ### Removed
 
