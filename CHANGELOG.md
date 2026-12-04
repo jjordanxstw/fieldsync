@@ -34,3 +34,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Server: `POST /v1/sync/push`, which applies mutations idempotently in one
   transaction with field-level last-writer-wins, rejects clocks that run too
   far ahead, and serializes pushes so pull cursors never skip a change.
+- Server: `GET /v1/sync/pull`, which pages through the change log after a
+  cursor.
