@@ -7,12 +7,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 )
 
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := httptest.NewServer(NewHandler(logger))
+	clock, err := hlc.NewClock("server", hlc.WithMaxDrift(5*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(NewHandler(logger, nil, clock))
 	t.Cleanup(srv.Close)
 	return srv
 }

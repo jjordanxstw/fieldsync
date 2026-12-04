@@ -31,3 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   many changes are waiting to sync.
 - Server: PostgreSQL storage (pgx) with embedded goose migrations, and
   integration tests that run against PostgreSQL in CI.
+- Server: `POST /v1/sync/push`, which applies mutations idempotently in one
+  transaction with field-level last-writer-wins, rejects clocks that run too
+  far ahead, and serializes pushes so pull cursors never skip a change.

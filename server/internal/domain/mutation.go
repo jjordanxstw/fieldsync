@@ -93,6 +93,19 @@ func MutationID(raw []byte) (string, bool) {
 	return m.ID, true
 }
 
+// MutationHLC returns the HLC of an unvalidated mutation, if it has a valid
+// one. The server uses it to check clock drift before applying a batch.
+func MutationHLC(raw []byte) (hlc.Timestamp, bool) {
+	var m struct {
+		HLC string `json:"hlc"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return hlc.Timestamp{}, false
+	}
+	ts, err := hlc.Parse(m.HLC)
+	return ts, err == nil
+}
+
 // ParseMutation decodes and validates one mutation, following the order in
 // docs/sync-protocol.md#validation. Every error it returns is a
 // *ValidationError.

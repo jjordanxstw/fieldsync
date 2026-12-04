@@ -222,3 +222,15 @@ func FuzzParseMutation(f *testing.F) {
 		}
 	})
 }
+
+func TestMutationHLC(t *testing.T) {
+	ts, ok := MutationHLC(updateMutation(t, "patient", map[string]any{"phone": "1"}))
+	if !ok || ts.String() != testHLC {
+		t.Errorf("MutationHLC() = %v, %v; want %s", ts, ok, testHLC)
+	}
+	for _, raw := range []string{`{}`, `{"hlc":42}`, `{"hlc":"1796342400000:0:a"}`, `[]`} {
+		if _, ok := MutationHLC([]byte(raw)); ok {
+			t.Errorf("MutationHLC(%s) reported a valid HLC", raw)
+		}
+	}
+}

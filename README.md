@@ -95,7 +95,7 @@ testdata/ Test vectors shared by the Go and TypeScript test suites
 cd server
 make test   # go test -race ./...
 make lint   # golangci-lint run ./...
-make run    # listens on :8080
+FIELDSYNC_DATABASE_URL="postgres://..." make run   # listens on :8080
 
 curl http://localhost:8080/healthz
 ```
@@ -116,6 +116,8 @@ Configuration comes from environment variables:
 |---|---|---|
 | `FIELDSYNC_ADDR` | `:8080` | Address the HTTP server listens on |
 | `FIELDSYNC_SHUTDOWN_TIMEOUT` | `10s` | Maximum time allowed for graceful shutdown |
+| `FIELDSYNC_DATABASE_URL` | *(required)* | PostgreSQL connection string; migrations run at startup |
+| `FIELDSYNC_MAX_CLOCK_DRIFT` | `5m` | How far ahead of the server's clock a pushed HLC may be |
 
 ### Mobile
 
