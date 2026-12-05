@@ -109,9 +109,15 @@ jobs:
           FIELDSYNC_DATABASE_URL: postgres://fieldsync:fieldsync@localhost:5432/fieldsync_load?sslmode=disable
         run: |
           go build -trimpath -o "$RUNNER_TEMP/fieldsync-server" ./cmd/fieldsync-server
-          "$RUNNER_TEMP/fieldsync-server" > "$RUNNER_TEMP/server.log" 2>&1 &
+          # A throwaway signing key for this run; nothing is committed.
+          FIELDSYNC_TOKEN_KEY="$(openssl rand -base64 32)" "$RUNNER_TEMP/fieldsync-server" > "$RUNNER_TEMP/server.log" 2>&1 &
           for _ in $(seq 1 30); do
-            curl -sf http://localhost:8080/readyz && exit 0
+            if curl -sf http://localhost:8080/readyz; then
+              clinic="$("$RUNNER_TEMP/fieldsync-server" clinic create --name "Load test")"
+              code="$("$RUNNER_TEMP/fieldsync-server" enrollment create --clinic "$clinic" --uses 100)"
+              echo "ENROLLMENT_CODE=$code" >> "$GITHUB_ENV"
+              exit 0
+            fi
             sleep 1
           done
           echo "the server did not become ready"
@@ -120,7 +126,7 @@ jobs:
         working-directory: .
         run: >-
           docker run --rm --network host -v "$PWD/load:/load:ro"
-          -e BASE_URL=http://localhost:8080 -e PROFILE=smoke
+          -e BASE_URL=http://localhost:8080 -e PROFILE=smoke -e ENROLLMENT_CODE
           grafana/k6:2.4.0 run --quiet /load/sync.js
       - name: Show the server log
         if: failure()

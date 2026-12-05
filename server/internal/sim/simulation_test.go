@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/jjordanxstw/fieldsync/server/internal/auth"
 	"github.com/jjordanxstw/fieldsync/server/internal/domain"
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 	"github.com/jjordanxstw/fieldsync/server/internal/httpapi"
@@ -30,8 +31,11 @@ const (
 )
 
 const (
-	baseWall      = int64(1_796_342_400_000) // 2026-12-04T00:00:00Z
-	deviceCount   = 4
+	baseWall    = int64(1_796_342_400_000) // 2026-12-04T00:00:00Z
+	clinicID    = "01a23933-6800-7000-8000-0000000000c1"
+	deviceCount = 4
+	// tokenTTL is short, so devices refresh their tokens during a run.
+	tokenTTL      = 2 * time.Minute
 	pushBatchSize = 5
 	pullPageSize  = 7
 )
@@ -91,15 +95,16 @@ func TestSimulation(t *testing.T) {
 			total.lostRequests += w.net.stats.lostRequests
 			total.lostResponses += w.net.stats.lostResponses
 			total.duplicates += w.net.stats.duplicates
+			total.refreshes += w.net.stats.refreshes
 			conflicts += w.conflictsSeen
 			resolutions += w.resolutions
 		})
 	}
-	t.Logf("%d runs: %d requests, %d lost requests, %d lost responses, %d duplicate pushes, %d conflicts seen, %d resolutions",
-		len(seeds), total.requests, total.lostRequests, total.lostResponses, total.duplicates, conflicts, resolutions)
+	t.Logf("%d runs: %d requests, %d lost requests, %d lost responses, %d duplicate pushes, %d token refreshes, %d conflicts seen, %d resolutions",
+		len(seeds), total.requests, total.lostRequests, total.lostResponses, total.duplicates, total.refreshes, conflicts, resolutions)
 	if len(seeds) >= 3 && steps >= 100 && !t.Failed() {
 		// Guard against a simulation that never reaches the interesting cases.
-		if total.lostRequests == 0 || total.lostResponses == 0 || total.duplicates == 0 || conflicts == 0 || resolutions == 0 {
+		if total.lostRequests == 0 || total.lostResponses == 0 || total.duplicates == 0 || total.refreshes == 0 || conflicts == 0 || resolutions == 0 {
 			t.Errorf("the runs did not exercise every failure path and policy: %+v, %d conflicts, %d resolutions",
 				total, conflicts, resolutions)
 		}
@@ -116,6 +121,8 @@ type world struct {
 	net     *network
 	pool    *pgxpool.Pool
 	devices []*device
+	// code is the enrollment code the devices register with.
+	code string
 	// writes holds every write a device made, by mutation ID.
 	writes        map[string]*write
 	nextID        int
@@ -132,9 +139,24 @@ func newWorld(t *testing.T, seed uint64) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(httpapi.NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), s, serverClock))
+	tokens, err := auth.NewSigner(randomKey(w.random), tokenTTL, func() time.Time { return time.UnixMilli(w.now) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(httpapi.NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), s, serverClock, tokens))
 	t.Cleanup(srv.Close)
-	w.net = &network{ctx: t.Context(), srv: srv, random: w.random, lossRate: 0.3, duplicateRate: 0.1}
+	w.net = &network{ctx: t.Context(), srv: srv, random: w.random}
+
+	// Every device, and the observer that checks the end state, enrolls
+	// with one shared code.
+	w.code = auth.NewEnrollmentCode()
+	normalized, _ := auth.NormalizeEnrollmentCode(w.code)
+	if err := s.CreateClinic(t.Context(), clinicID, "Simulation"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateEnrollmentCode(t.Context(), clinicID, auth.Hash(normalized), deviceCount+1, time.UnixMilli(baseWall).Add(24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 
 	for i := range deviceCount {
 		// Clocks are up to two minutes behind or four minutes ahead, inside
@@ -144,9 +166,23 @@ func newWorld(t *testing.T, seed uint64) *world {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if err := w.net.register(d, w.code); err != nil {
+			t.Fatalf("register %s: %v", d.id, err)
+		}
 		w.devices = append(w.devices, d)
 	}
+	w.net.lossRate, w.net.duplicateRate = 0.3, 0.1
 	return w
+}
+
+// randomKey returns a token key from the run's random source, so runs stay
+// reproducible.
+func randomKey(r *rand.Rand) []byte {
+	key := make([]byte, auth.MinKeyLen)
+	for i := range key {
+		key[i] = byte(r.IntN(256))
+	}
+	return key
 }
 
 func (w *world) newID(prefix string) string {
@@ -259,7 +295,7 @@ func (w *world) randomTags() []string {
 func (w *world) sync(d *device) error {
 	for len(d.outbox) > 0 {
 		batch := d.outbox[:min(len(d.outbox), pushBatchSize)]
-		resp, err := w.net.push(d.id, batch)
+		resp, err := w.net.push(d, batch)
 		if err != nil {
 			return err
 		}
@@ -272,7 +308,7 @@ func (w *world) sync(d *device) error {
 		}
 	}
 	for {
-		page, err := w.net.pull(d.cursor, pullPageSize)
+		page, err := w.net.pull(d, d.cursor, pullPageSize)
 		if err != nil {
 			return err
 		}

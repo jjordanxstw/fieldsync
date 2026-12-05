@@ -83,8 +83,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion() error = %v", err)
 	}
-	if version != 3 {
-		t.Errorf("SchemaVersion() = %d, want 3", version)
+	if version != 4 {
+		t.Errorf("SchemaVersion() = %d, want 4", version)
 	}
 	if err := s.Ping(ctx); err != nil {
 		t.Errorf("Ping() error = %v", err)

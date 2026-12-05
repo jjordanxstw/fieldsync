@@ -61,4 +61,55 @@ describe('createHttpTransport', () => {
     });
     await expect(transport.pull('', 10)).rejects.toThrow('Network request failed');
   });
+
+  describe('with access tokens', () => {
+    function tokens(values: string[]) {
+      return {
+        accessToken: jest.fn(async () => values[0]),
+        invalidate: jest.fn(() => values.shift()),
+      };
+    }
+
+    it('sends the access token with every request', async () => {
+      const fetchFn = jest.fn<ReturnType<Fetch>, Parameters<Fetch>>(async () =>
+        reply(200, '{"changes":[],"next_cursor":"","has_more":false,"server_hlc":"x"}'),
+      );
+      await createHttpTransport('https://sync.example.test', fetchFn, tokens(['t1'])).pull('', 1);
+      expect(fetchFn.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer t1' });
+    });
+
+    it('retries once with a new token when the server answers 401', async () => {
+      const replies = [
+        reply(401, '{"error":{"code":"unauthorized","message":"expired"}}'),
+        reply(200, '{"results":[],"server_hlc":"x"}'),
+      ];
+      const fetchFn = jest.fn<ReturnType<Fetch>, Parameters<Fetch>>(async () => replies.shift()!);
+      const source = tokens(['old', 'new']);
+
+      await createHttpTransport('https://sync.example.test', fetchFn, source).push({
+        device_id: 'd',
+        mutations: [],
+      });
+
+      expect(source.invalidate).toHaveBeenCalledTimes(1);
+      expect(
+        fetchFn.mock.calls.map(
+          ([, init]) => (init?.headers as Record<string, string>).Authorization,
+        ),
+      ).toEqual(['Bearer old', 'Bearer new']);
+    });
+
+    it('gives up after a second 401', async () => {
+      const fetchFn = async () => reply(401, '{"error":{"code":"unauthorized","message":"no"}}');
+      const error = await createHttpTransport(
+        'https://sync.example.test',
+        fetchFn,
+        tokens(['a', 'b']),
+      )
+        .pull('', 1)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(SyncHttpError);
+      expect(error).toMatchObject({ status: 401, code: 'unauthorized' });
+    });
+  });
 });

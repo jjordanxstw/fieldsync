@@ -26,6 +26,8 @@ type write struct {
 // changes are applied with the client rule.
 type device struct {
 	id      string
+	secret  string
+	token   string
 	clock   *hlc.Clock
 	skewMs  int64
 	records map[string]*domain.State

@@ -1,5 +1,6 @@
 import { SyncHttpError } from '../sync/transport';
-import { describeSyncError, describeSyncReport } from './sync-status';
+import { EnrollmentError, NotEnrolledError } from '../sync/device-auth';
+import { describeEnrollmentError, describeSyncError, describeSyncReport } from './sync-status';
 
 describe('describeSyncReport', () => {
   it('summarizes what was sent and received', () => {
@@ -33,5 +34,30 @@ describe('describeSyncError', () => {
     expect(describeSyncError(new SyncHttpError(400, 'invalid_cursor', 'x'))).toMatch(
       /Could not sync/,
     );
+  });
+});
+
+describe('enrollment messages', () => {
+  it('asks for a new code when the server no longer accepts the device', () => {
+    expect(describeSyncError(new NotEnrolledError())).toMatch(/new enrollment code/);
+    expect(describeSyncError(new SyncHttpError(401, 'unauthorized', 'x'))).toMatch(
+      /new enrollment code/,
+    );
+  });
+
+  it('explains each enrollment failure', () => {
+    expect(describeEnrollmentError(new EnrollmentError('invalid_enrollment_code', 'x'))).toMatch(
+      /not valid, has expired or was already used/,
+    );
+    expect(describeEnrollmentError(new EnrollmentError('device_exists', 'x'))).toMatch(
+      /already enrolled/,
+    );
+    expect(describeEnrollmentError(new EnrollmentError('unreachable', 'x'))).toMatch(
+      /when you are online/,
+    );
+    expect(describeEnrollmentError(new EnrollmentError('server_error', 'x'))).toMatch(
+      /try again later/,
+    );
+    expect(describeEnrollmentError(new Error('boom'))).toMatch(/try again later/);
   });
 });

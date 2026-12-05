@@ -3,6 +3,7 @@ import { AppState, FlatList, Pressable, StyleSheet, Text, View } from 'react-nat
 
 import type { Patient } from '../domain/types';
 import { startAutoSync } from '../sync/auto-sync';
+import { EnrollmentPanel } from './EnrollmentPanel';
 import { PatientForm } from './PatientForm';
 import { fieldLabel } from './review-labels';
 import { useStore } from './store-context';
@@ -26,7 +27,9 @@ interface Props {
 
 /** Lists the patients stored on this device, and registers and edits them. */
 export function PatientListScreen({ onReviewConflicts, onReviewRejected }: Props) {
-  const { repo, sync, autoSyncIntervalMs } = useStore();
+  const { repo, sync, autoSyncIntervalMs, enrollment } = useStore();
+  // Without an enrollment step the device counts as enrolled.
+  const [enrolled, setEnrolled] = useState<boolean | null>(enrollment === undefined ? true : null);
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [pending, setPending] = useState(0);
   // Fields with an open conflict, by patient ID.
@@ -56,10 +59,29 @@ export function PatientListScreen({ onReviewConflicts, onReviewRejected }: Props
     }
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    enrollment?.isEnrolled().then(
+      (value) => {
+        if (!cancelled) {
+          setEnrolled(value);
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setEnrolled(false);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [enrollment]);
+
   // Sync on its own while the app is in the foreground, and as soon as it
   // comes back to the foreground.
   useEffect(() => {
-    if (sync === null || autoSyncIntervalMs === undefined) {
+    if (sync === null || autoSyncIntervalMs === undefined || enrolled !== true) {
       return;
     }
     return startAutoSync({
@@ -79,7 +101,7 @@ export function PatientListScreen({ onReviewConflicts, onReviewRejected }: Props
         setVersion((v) => v + 1);
       },
     });
-  }, [sync, autoSyncIntervalMs]);
+  }, [sync, autoSyncIntervalMs, enrolled]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,7 +149,15 @@ export function PatientListScreen({ onReviewConflicts, onReviewRejected }: Props
           ? 'All changes are saved on this device.'
           : `Saved on this device. ${pending} ${pending === 1 ? 'change is' : 'changes are'} waiting to sync.`}
       </Text>
-      {sync !== null && (
+      {sync !== null && enrolled === false && (
+        <EnrollmentPanel
+          onEnrolled={() => {
+            setEnrolled(true);
+            setSyncMessage('This device is enrolled. It will sync with the server.');
+          }}
+        />
+      )}
+      {sync !== null && enrolled === true && (
         <View style={styles.syncRow}>
           <Pressable
             accessibilityRole="button"

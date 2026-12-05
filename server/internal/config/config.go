@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -19,12 +20,24 @@ type Config struct {
 	// MaxClockDrift is how far ahead of the server's clock a pushed HLC may
 	// be before the push is rejected.
 	MaxClockDrift time.Duration
+	// TokenKey signs device access tokens. Serving requires it; admin
+	// commands do not.
+	TokenKey []byte
+	// TokenTTL is how long an access token is valid.
+	TokenTTL time.Duration
 }
+
+// MinTokenKeyLen is the minimum length of the decoded token key, in bytes.
+const MinTokenKeyLen = 32
+
+// ErrNoTokenKey means FIELDSYNC_TOKEN_KEY is not set.
+var ErrNoTokenKey = errors.New("FIELDSYNC_TOKEN_KEY must be set to a base64 key of at least 32 bytes, for example the output of `openssl rand -base64 32`")
 
 const (
 	defaultAddr            = ":8080"
 	defaultShutdownTimeout = 10 * time.Second
 	defaultMaxClockDrift   = 5 * time.Minute
+	defaultTokenTTL        = 15 * time.Minute
 )
 
 // FromEnv reads configuration from environment variables and applies defaults
@@ -34,12 +47,16 @@ const (
 //   - FIELDSYNC_SHUTDOWN_TIMEOUT: Go duration, e.g. "15s" (default "10s")
 //   - FIELDSYNC_DATABASE_URL: PostgreSQL connection string (required)
 //   - FIELDSYNC_MAX_CLOCK_DRIFT: Go duration (default "5m")
+//   - FIELDSYNC_TOKEN_KEY: base64 key of at least 32 bytes that signs access
+//     tokens (required to serve; see ErrNoTokenKey)
+//   - FIELDSYNC_TOKEN_TTL: Go duration (default "15m")
 func FromEnv() (Config, error) {
 	cfg := Config{
 		Addr:            defaultAddr,
 		ShutdownTimeout: defaultShutdownTimeout,
 		DatabaseURL:     os.Getenv("FIELDSYNC_DATABASE_URL"),
 		MaxClockDrift:   defaultMaxClockDrift,
+		TokenTTL:        defaultTokenTTL,
 	}
 
 	if v := os.Getenv("FIELDSYNC_ADDR"); v != "" {
@@ -55,6 +72,19 @@ func FromEnv() (Config, error) {
 	}
 	if cfg.MaxClockDrift, err = positiveDuration("FIELDSYNC_MAX_CLOCK_DRIFT", cfg.MaxClockDrift); err != nil {
 		return Config{}, err
+	}
+	if cfg.TokenTTL, err = positiveDuration("FIELDSYNC_TOKEN_TTL", cfg.TokenTTL); err != nil {
+		return Config{}, err
+	}
+	if v := os.Getenv("FIELDSYNC_TOKEN_KEY"); v != "" {
+		key, err := base64.StdEncoding.DecodeString(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("FIELDSYNC_TOKEN_KEY is not valid base64: %w", err)
+		}
+		if len(key) < MinTokenKeyLen {
+			return Config{}, fmt.Errorf("FIELDSYNC_TOKEN_KEY must decode to at least %d bytes, got %d", MinTokenKeyLen, len(key))
+		}
+		cfg.TokenKey = key
 	}
 	return cfg, nil
 }

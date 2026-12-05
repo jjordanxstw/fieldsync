@@ -33,6 +33,7 @@ func getPull(t *testing.T, srv interface{ Client() *http.Client }, base, query s
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.Header.Set("Authorization", "Bearer "+testToken(t))
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatalf("GET /v2/sync/pull%s: %v", query, err)

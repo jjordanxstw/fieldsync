@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jjordanxstw/fieldsync/server/internal/auth"
 	"github.com/jjordanxstw/fieldsync/server/internal/domain"
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 	"github.com/jjordanxstw/fieldsync/server/internal/store"
@@ -57,7 +58,60 @@ func (f *fakeStore) Ping(context.Context) error {
 	return f.err
 }
 
-func newPushServer(t *testing.T, sync SyncStore) *httptest.Server {
+func (f *fakeStore) RegisterDevice(context.Context, string, []byte, []byte, time.Time) (string, error) {
+	return "", store.ErrEnrollmentInvalid
+}
+
+func (f *fakeStore) Credentials(context.Context, string) (store.DeviceCredentials, error) {
+	return store.DeviceCredentials{}, store.ErrUnknownDevice
+}
+
+const testClinic = "01a23933-6800-7000-8000-0000000000c1"
+
+// testSigner signs tokens with a fixed test key at the test time.
+func testSigner(t testing.TB) *auth.Signer {
+	t.Helper()
+	signer, err := auth.NewSigner([]byte(strings.Repeat("k", auth.MinKeyLen)), 15*time.Minute,
+		func() time.Time { return time.UnixMilli(testNow) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signer
+}
+
+// testToken is an access token for testDevice.
+func testToken(t testing.TB) string {
+	t.Helper()
+	return tokenFor(t, testDevice)
+}
+
+// tokenFor is an access token for a device of the test clinic.
+func tokenFor(t testing.TB, device string) string {
+	t.Helper()
+	token, err := testSigner(t).Issue(auth.Identity{DeviceID: device, ClinicID: testClinic})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
+// postPushAs pushes a JSON body with the access token of device.
+func postPushAs(t *testing.T, srv *httptest.Server, device, body string) *http.Response {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/v2/sync/push", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tokenFor(t, device))
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatalf("POST /v2/sync/push: %v", err)
+	}
+	return resp
+}
+
+func newPushServer(t *testing.T, s Store) *httptest.Server {
 	t.Helper()
 	clock, err := hlc.NewClock("server",
 		hlc.WithMaxDrift(5*time.Minute),
@@ -65,7 +119,7 @@ func newPushServer(t *testing.T, sync SyncStore) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), sync, clock))
+	srv := httptest.NewServer(NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), s, clock, testSigner(t)))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -79,6 +133,7 @@ func postPush(t *testing.T, srv *httptest.Server, contentType, body string) *htt
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
+	req.Header.Set("Authorization", "Bearer "+testToken(t))
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatalf("POST /v2/sync/push: %v", err)

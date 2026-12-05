@@ -10,7 +10,8 @@ Each run is driven by one seed, so it is fully reproducible.
 
 1. Four simulated devices start with skewed clocks: from two minutes behind
    to four minutes ahead of the server, inside the server's five-minute
-   drift bound.
+   drift bound. Each enrolls with an enrollment code. Access tokens last two
+   simulated minutes, so devices renew them during the run.
 2. For a number of steps (250 by default), a random device either edits or
    syncs. Edits create patients and change last-writer-wins fields
    (`given_name`, `village`), the review-required `allergies` field and the
@@ -50,7 +51,8 @@ Each run is driven by one seed, so it is fully reproducible.
   - add-wins: an item is in the set while one of its additions has not been
     cancelled by a removal whose base named it, and the stored tags match.
 - **Coverage guard:** across the runs, requests and responses were lost,
-  pushes were duplicated, conflicts appeared and were resolved.
+  pushes were duplicated, tokens expired and were renewed, conflicts
+  appeared and were resolved.
 
 Temporarily breaking the store (for example not saving the new candidates
 of an open conflict) or the merge rules (letting a removal cancel tags it

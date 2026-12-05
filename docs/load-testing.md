@@ -5,7 +5,9 @@ The load tests use [k6](https://k6.io/). The script,
 
 ## The scenario
 
-Every k6 virtual user (VU) is one device. Each iteration it:
+Every k6 virtual user (VU) is one device. It enrolls once with
+`ENROLLMENT_CODE` and renews its access token when the server answers 401.
+Each iteration it:
 
 1. pushes one batch of four mutations: a new patient, and edits of the
    village and allergies of three random "hot" patients;
@@ -42,16 +44,26 @@ docker run -d --name fieldsync-pg --network fieldsync-net \
   -e POSTGRES_USER=fieldsync -e POSTGRES_PASSWORD=fieldsync \
   -e POSTGRES_DB=fieldsync_load postgres:17
 docker build -t fieldsync-server:local server/
+DB="postgres://fieldsync:fieldsync@fieldsync-pg:5432/fieldsync_load?sslmode=disable"
 docker run -d --name fieldsync-server --network fieldsync-net \
-  -e FIELDSYNC_DATABASE_URL="postgres://fieldsync:fieldsync@fieldsync-pg:5432/fieldsync_load?sslmode=disable" \
+  -e FIELDSYNC_DATABASE_URL="$DB" -e FIELDSYNC_TOKEN_KEY="$(openssl rand -base64 32)" \
   fieldsync-server:local
+```
+
+Every virtual user enrolls as a device, so create a clinic and an
+enrollment code with enough uses (one per VU, plus one for `setup()`):
+
+```bash
+admin() { docker run --rm --network fieldsync-net -e FIELDSYNC_DATABASE_URL="$DB" fieldsync-server:local "$@"; }
+CLINIC=$(admin clinic create --name "Load test")
+CODE=$(admin enrollment create --clinic "$CLINIC" --uses 100)
 ```
 
 Then run k6 from its Docker image on the same network:
 
 ```bash
 docker run --rm --network fieldsync-net -v "$PWD/load:/load:ro" \
-  -e BASE_URL=http://fieldsync-server:8080 -e PROFILE=load \
+  -e BASE_URL=http://fieldsync-server:8080 -e PROFILE=load -e ENROLLMENT_CODE="$CODE" \
   grafana/k6:2.4.0 run /load/sync.js
 ```
 
@@ -65,7 +77,9 @@ service on every server change (the `Load smoke test` job in
 
 ## Example results
 
-Run on 2026-12-05 with the `load` profile against an empty database.
+Run on 2026-12-05 with the `load` profile against an empty database,
+before device authentication was added (checking a token is an HMAC with
+no database query, so it should not change the picture much).
 
 **Machine:** laptop with a 12th Gen Intel Core i5-12500H (12 cores, 16
 threads) and 16 GB RAM, Windows 11. Server, PostgreSQL 17 and k6 all ran

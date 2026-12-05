@@ -57,6 +57,10 @@ func (a *api) handlePush(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, status, code, err.Error())
 		return
 	}
+	if id, _ := identityFrom(r.Context()); id.DeviceID != req.DeviceID {
+		a.writeError(w, http.StatusForbidden, codeDeviceMismatch, "device_id must be the device the access token was issued to")
+		return
+	}
 
 	// Reject the whole batch before applying anything if a device clock runs
 	// too far ahead (docs/sync-protocol.md#clock-drift).
@@ -128,4 +132,4 @@ func (a *api) serverHLC() string {
 }
 
 // Compile-time check that the store satisfies the interface.
-var _ SyncStore = (*store.Store)(nil)
+var _ Store = (*store.Store)(nil)
