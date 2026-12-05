@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // ErrCursorAhead is returned by Pull when the cursor is beyond the end of the
@@ -41,6 +45,22 @@ type PullPage struct {
 // Pull returns up to limit of a clinic's changes with a sequence number
 // greater than after, in sequence order.
 func (s *Store) Pull(ctx context.Context, clinicID string, after int64, limit int) (PullPage, error) {
+	ctx, span := tracer.Start(ctx, "store.Pull", trace.WithAttributes(
+		attribute.String("fieldsync.clinic.id", clinicID),
+		attribute.Int64("fieldsync.cursor", after),
+		attribute.Int("fieldsync.limit", limit),
+	))
+	defer span.End()
+	page, err := s.pull(ctx, clinicID, after, limit)
+	if err != nil && !errors.Is(err, ErrCursorAhead) {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "pull failed")
+	}
+	span.SetAttributes(attribute.Int("fieldsync.changes", len(page.Changes)), attribute.Bool("fieldsync.has_more", page.HasMore))
+	return page, err
+}
+
+func (s *Store) pull(ctx context.Context, clinicID string, after int64, limit int) (PullPage, error) {
 	if after < 0 || limit < 1 {
 		return PullPage{}, fmt.Errorf("store: invalid pull range after=%d limit=%d", after, limit)
 	}

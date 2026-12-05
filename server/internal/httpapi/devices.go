@@ -11,6 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/jjordanxstw/fieldsync/server/internal/auth"
 	"github.com/jjordanxstw/fieldsync/server/internal/domain"
 	"github.com/jjordanxstw/fieldsync/server/internal/store"
@@ -181,6 +184,11 @@ func (a *api) requireDevice(next http.HandlerFunc) http.HandlerFunc {
 			a.unauthorized(w, "the access token is not valid")
 			return
 		}
+		// IDs only: traces never carry patient data.
+		trace.SpanFromContext(r.Context()).SetAttributes(
+			attribute.String("fieldsync.device.id", id.DeviceID),
+			attribute.String("fieldsync.clinic.id", id.ClinicID),
+		)
 		next(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, id)))
 	}
 }
