@@ -9,6 +9,10 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/jjordanxstw/fieldsync/server/internal/domain"
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
@@ -20,6 +24,10 @@ import (
 // (docs/sync-protocol.md#why-pushes-are-serialized). The second key is a hash
 // of the clinic ID, so different clinics push in parallel.
 const changeLogLockSpace int32 = 0x6673796e // "fsyn"
+
+// tracer creates the store's spans. Spans carry IDs and counts, never field
+// values, so traces hold no patient data.
+var tracer = otel.Tracer("github.com/jjordanxstw/fieldsync/server/internal/store")
 
 // pushTx is the transaction of one push, with the clinic and device it is
 // for. Every query of a push is scoped to the clinic.
@@ -52,13 +60,41 @@ type PushResult struct {
 // order, in a single transaction. It returns one result per mutation. An
 // error means nothing was applied, and the whole batch can be retried.
 func (s *Store) Push(ctx context.Context, clinicID, deviceID string, mutations []json.RawMessage) ([]PushResult, error) {
+	ctx, span := tracer.Start(ctx, "store.Push", trace.WithAttributes(
+		attribute.String("fieldsync.clinic.id", clinicID),
+		attribute.String("fieldsync.device.id", deviceID),
+		attribute.Int("fieldsync.mutations", len(mutations)),
+	))
+	defer span.End()
+	results, err := s.push(ctx, clinicID, deviceID, mutations)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "push failed")
+		return nil, err
+	}
+	counts := map[PushStatus]int{}
+	for _, r := range results {
+		counts[r.Status]++
+	}
+	span.SetAttributes(
+		attribute.Int("fieldsync.mutations.applied", counts[StatusApplied]),
+		attribute.Int("fieldsync.mutations.duplicate", counts[StatusDuplicate]),
+		attribute.Int("fieldsync.mutations.rejected", counts[StatusRejected]),
+	)
+	return results, nil
+}
+
+func (s *Store) push(ctx context.Context, clinicID, deviceID string, mutations []json.RawMessage) ([]PushResult, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin push: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", changeLogLockSpace, clinicID); err != nil {
+	lockCtx, lockSpan := tracer.Start(ctx, "store.lock_change_log")
+	_, err = tx.Exec(lockCtx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", changeLogLockSpace, clinicID)
+	lockSpan.End()
+	if err != nil {
 		return nil, fmt.Errorf("lock change log: %w", err)
 	}
 

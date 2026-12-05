@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -25,6 +26,8 @@ type Config struct {
 	TokenKey []byte
 	// TokenTTL is how long an access token is valid.
 	TokenTTL time.Duration
+	// TracingEnabled turns on OpenTelemetry tracing over OTLP/HTTP.
+	TracingEnabled bool
 }
 
 // MinTokenKeyLen is the minimum length of the decoded token key, in bytes.
@@ -50,6 +53,8 @@ const (
 //   - FIELDSYNC_TOKEN_KEY: base64 key of at least 32 bytes that signs access
 //     tokens (required to serve; see ErrNoTokenKey)
 //   - FIELDSYNC_TOKEN_TTL: Go duration (default "15m")
+//   - FIELDSYNC_OTEL_ENABLED: "true" to export traces over OTLP/HTTP
+//     (default "false"); the standard OTEL_* variables configure the exporter
 func FromEnv() (Config, error) {
 	cfg := Config{
 		Addr:            defaultAddr,
@@ -75,6 +80,11 @@ func FromEnv() (Config, error) {
 	}
 	if cfg.TokenTTL, err = positiveDuration("FIELDSYNC_TOKEN_TTL", cfg.TokenTTL); err != nil {
 		return Config{}, err
+	}
+	if v := os.Getenv("FIELDSYNC_OTEL_ENABLED"); v != "" {
+		if cfg.TracingEnabled, err = strconv.ParseBool(v); err != nil {
+			return Config{}, fmt.Errorf("FIELDSYNC_OTEL_ENABLED must be true or false, got %q", v)
+		}
 	}
 	if v := os.Getenv("FIELDSYNC_TOKEN_KEY"); v != "" {
 		key, err := base64.StdEncoding.DecodeString(v)

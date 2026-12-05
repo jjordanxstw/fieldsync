@@ -18,7 +18,12 @@ import (
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 	"github.com/jjordanxstw/fieldsync/server/internal/httpapi"
 	"github.com/jjordanxstw/fieldsync/server/internal/store"
+	"github.com/jjordanxstw/fieldsync/server/internal/telemetry"
 )
+
+// version is the server version, set at build time with
+// -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -64,6 +69,20 @@ func run(logger *slog.Logger, args []string) error {
 
 	if cfg.TokenKey == nil {
 		return config.ErrNoTokenKey
+	}
+	shutdownTracing, err := telemetry.Setup(ctx, cfg.TracingEnabled, version)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdownTracing(flushCtx); err != nil {
+			logger.Warn("flush traces", "error", err)
+		}
+	}()
+	if cfg.TracingEnabled {
+		logger.Info("tracing enabled", "exporter", "otlp/http")
 	}
 	tokens, err := auth.NewSigner(cfg.TokenKey, cfg.TokenTTL, nil)
 	if err != nil {

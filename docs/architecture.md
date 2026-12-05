@@ -103,6 +103,11 @@ This document describes how fieldsync is meant to work. Parts marked
 - **Administration**: the server binary also has admin commands to create
   clinics and enrollment codes and to revoke devices. Enrollment codes and
   device secrets are stored only as SHA-256 hashes.
+- **Observability**: JSON logs on standard output, `GET /healthz` and
+  `GET /readyz` for orchestrators, and optional OpenTelemetry tracing over
+  OTLP/HTTP: a span per sync request, store spans with counts, and the wait
+  for the clinic's push lock. Spans carry IDs and counts, never patient data
+  ([ADR 0013](adr/0013-opentelemetry-tracing-off-by-default.md)).
 - **Change log**: an append-only `changes` table with an increasing sequence
   number. Clients ask for "everything after cursor N".
 

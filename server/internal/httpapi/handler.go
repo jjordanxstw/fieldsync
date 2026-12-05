@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	"github.com/jjordanxstw/fieldsync/server/internal/auth"
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 	"github.com/jjordanxstw/fieldsync/server/internal/store"
@@ -39,12 +41,16 @@ type Store interface {
 func NewHandler(logger *slog.Logger, s Store, clock *hlc.Clock, tokens *auth.Signer) http.Handler {
 	api := &api{logger: logger, sync: s, devices: s, clock: clock, tokens: tokens}
 	mux := http.NewServeMux()
+	// Health checks run every few seconds and are not traced.
 	mux.HandleFunc("GET /healthz", api.handleHealth)
 	mux.HandleFunc("GET /readyz", api.handleReady)
-	mux.HandleFunc("POST /v2/devices/register", api.handleRegister)
-	mux.HandleFunc("POST /v2/devices/token", api.handleToken)
-	mux.HandleFunc("POST /v2/sync/push", api.requireDevice(api.handlePush))
-	mux.HandleFunc("GET /v2/sync/pull", api.requireDevice(api.handlePull))
+	traced := func(pattern string, h http.HandlerFunc) {
+		mux.Handle(pattern, otelhttp.NewHandler(h, pattern))
+	}
+	traced("POST /v2/devices/register", api.handleRegister)
+	traced("POST /v2/devices/token", api.handleToken)
+	traced("POST /v2/sync/push", api.requireDevice(api.handlePush))
+	traced("GET /v2/sync/pull", api.requireDevice(api.handlePull))
 	return mux
 }
 

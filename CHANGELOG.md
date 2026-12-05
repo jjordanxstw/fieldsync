@@ -80,6 +80,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kept in the platform keystore; release builds refuse to run without
   SQLCipher, and development builds without it (Expo Go) warn that data is
   not encrypted (ADR 0012).
+- Server: optional OpenTelemetry tracing over OTLP/HTTP
+  (`FIELDSYNC_OTEL_ENABLED`), with spans for sync requests, store pushes and
+  pulls and the push lock wait, carrying IDs and counts only (ADR 0013).
 - Server: `GET /readyz`, which answers 503 when the database cannot be
   reached, for load balancers and orchestrators.
 
