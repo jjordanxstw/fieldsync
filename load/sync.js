@@ -1,18 +1,21 @@
 // k6 load test for the fieldsync sync API (docs/load-testing.md).
 //
-// Every virtual user acts as one device: each iteration it registers a
-// patient, edits a few shared "hot" patients that every device edits (so
-// pushes contend for the change-log lock and allergy edits open conflicts),
-// pushes those mutations in one batch, and pulls the change log from its
-// cursor, as the app does.
+// Every virtual user acts as one device: it enrolls with ENROLLMENT_CODE,
+// then each iteration it registers a patient, edits a few shared "hot"
+// patients that every device edits (so pushes contend for the change-log
+// lock and allergy edits open conflicts), pushes those mutations in one
+// batch, and pulls the change log from its cursor, as the app does.
 //
-//   k6 run -e BASE_URL=http://localhost:8080 -e PROFILE=smoke load/sync.js
+// The code must allow one enrollment per virtual user, plus one:
+//   fieldsync-server enrollment create --clinic <id> --uses 1000
+//   k6 run -e BASE_URL=http://localhost:8080 -e ENROLLMENT_CODE=... -e PROFILE=smoke load/sync.js
 import { check } from 'k6';
 import http from 'k6/http';
 import { Counter, Trend } from 'k6/metrics';
 
 const BASE_URL = (__ENV.BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
 const PROFILE = __ENV.PROFILE || 'load';
+const ENROLLMENT_CODE = __ENV.ENROLLMENT_CODE || '';
 const HOT_PATIENTS = 20;
 
 const profiles = {
@@ -27,6 +30,9 @@ const profiles = {
     ],
   },
 };
+if (ENROLLMENT_CODE === '') {
+  throw new Error('set ENROLLMENT_CODE to an enrollment code with enough uses (see docs/load-testing.md)');
+}
 if (!(PROFILE in profiles)) {
   throw new Error(`unknown PROFILE ${PROFILE}; use one of ${Object.keys(profiles).join(', ')}`);
 }
@@ -70,13 +76,45 @@ function newClock(node) {
   };
 }
 
-const jsonHeaders = { headers: { 'Content-Type': 'application/json' } };
+const jsonHeaders = { 'Content-Type': 'application/json' };
 
-function push(deviceId, mutations) {
+/** Enrolls a new device and returns it with its secret and access token. */
+function enroll() {
+  const id = uuid();
   const res = http.post(
-    `${BASE_URL}/v2/sync/push`,
-    JSON.stringify({ device_id: deviceId, mutations }),
-    { ...jsonHeaders, tags: { endpoint: 'push' } },
+    `${BASE_URL}/v2/devices/register`,
+    JSON.stringify({ device_id: id, enrollment_code: ENROLLMENT_CODE }),
+    { headers: jsonHeaders, tags: { endpoint: 'register' } },
+  );
+  if (!check(res, { 'device registered': (r) => r.status === 201 })) {
+    throw new Error(`could not register a device: ${res.status} ${res.body}`);
+  }
+  return { id, secret: res.json('device_secret'), token: res.json('access_token'), clock: newClock(id), cursor: '' };
+}
+
+/** Sends a request with the device's token, renewing it once on 401. */
+function authorized(dev, send) {
+  let res = send({ ...jsonHeaders, Authorization: `Bearer ${dev.token}` });
+  if (res.status === 401) {
+    const renewed = http.post(
+      `${BASE_URL}/v2/devices/token`,
+      JSON.stringify({ device_id: dev.id, device_secret: dev.secret }),
+      { headers: jsonHeaders, tags: { endpoint: 'token' } },
+    );
+    if (renewed.status === 200) {
+      dev.token = renewed.json('access_token');
+      res = send({ ...jsonHeaders, Authorization: `Bearer ${dev.token}` });
+    }
+  }
+  return res;
+}
+
+function push(dev, mutations) {
+  const res = authorized(dev, (headers) =>
+    http.post(`${BASE_URL}/v2/sync/push`, JSON.stringify({ device_id: dev.id, mutations }), {
+      headers,
+      tags: { endpoint: 'push' },
+    }),
   );
   const ok = check(res, {
     'push answered 200': (r) => r.status === 200,
@@ -108,10 +146,9 @@ function patient(id, hlc, givenName) {
 
 /** Creates the shared hot patients once, before the test starts. */
 export function setup() {
-  const deviceId = uuid();
-  const clock = newClock(deviceId);
+  const dev = enroll();
   const ids = Array.from({ length: HOT_PATIENTS }, () => uuid());
-  if (!push(deviceId, ids.map((id, i) => patient(id, clock(), `Hot ${i}`)))) {
+  if (!push(dev, ids.map((id, i) => patient(id, dev.clock(), `Hot ${i}`)))) {
     throw new Error(`could not create the hot patients at ${BASE_URL}`);
   }
   return { hot: ids };
@@ -125,8 +162,7 @@ const allergyOptions = [[], ['penicillin'], ['latex'], ['penicillin', 'latex']];
 
 export default function (data) {
   if (device === null) {
-    const id = uuid();
-    device = { id, clock: newClock(id), cursor: '' };
+    device = enroll();
   }
   const started = Date.now();
   const pick = (items) => items[Math.floor(Math.random() * items.length)];
@@ -146,12 +182,14 @@ export default function (data) {
       base: { allergies: [] },
     });
   }
-  push(device.id, mutations);
+  push(device, mutations);
 
   for (let page = 0; page < 5; page++) {
-    const res = http.get(
-      `${BASE_URL}/v2/sync/pull?cursor=${encodeURIComponent(device.cursor)}&limit=500`,
-      { tags: { endpoint: 'pull' } },
+    const res = authorized(device, (headers) =>
+      http.get(`${BASE_URL}/v2/sync/pull?cursor=${encodeURIComponent(device.cursor)}&limit=500`, {
+        headers,
+        tags: { endpoint: 'pull' },
+      }),
     );
     if (!check(res, { 'pull answered 200': (r) => r.status === 200 })) {
       break;
