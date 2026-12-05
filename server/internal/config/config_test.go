@@ -120,3 +120,18 @@ func TestFromEnvTokenSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestFromEnvTracingSetting(t *testing.T) {
+	t.Setenv("FIELDSYNC_DATABASE_URL", "postgres://localhost/fieldsync")
+	for value, want := range map[string]bool{"": false, "false": false, "true": true, "1": true} {
+		t.Setenv("FIELDSYNC_OTEL_ENABLED", value)
+		cfg, err := FromEnv()
+		if err != nil || cfg.TracingEnabled != want {
+			t.Errorf("FIELDSYNC_OTEL_ENABLED=%q: %v, %v; want %v", value, cfg.TracingEnabled, err, want)
+		}
+	}
+	t.Setenv("FIELDSYNC_OTEL_ENABLED", "yes please")
+	if _, err := FromEnv(); err == nil {
+		t.Error("an invalid FIELDSYNC_OTEL_ENABLED was accepted")
+	}
+}
