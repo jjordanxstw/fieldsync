@@ -83,6 +83,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Server: optional OpenTelemetry tracing over OTLP/HTTP
   (`FIELDSYNC_OTEL_ENABLED`), with spans for sync requests, store pushes and
   pulls and the push lock wait, carrying IDs and counts only (ADR 0013).
+- Deployment: a Docker Compose stack with the server, PostgreSQL and
+  Jaeger (`deploy/`), a deployment guide (`docs/deployment.md`), and a CI
+  job that starts it, enrolls a device, runs the k6 smoke profile and
+  checks the traces (ADR 0014).
 - Server: `GET /readyz`, which answers 503 when the database cannot be
   reached, for load balancers and orchestrators.
 

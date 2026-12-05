@@ -158,6 +158,14 @@ wrong.
 | Review required | Allergies | A write made without seeing the current value opens a conflict that keeps every competing value until a health worker picks one; the newest value is shown meanwhile ([ADR 0007](adr/0007-detect-concurrent-edits-with-base-clocks.md)) | Done (Phase 3) |
 | Add-wins set | Patient tags | Additions from every device are kept; a removal only cancels the additions its writer had seen ([ADR 0008](adr/0008-add-wins-sets-for-patient-tags.md)) | Done (Phase 3) |
 
+## Deployment
+
+`deploy/docker-compose.yml` runs the server, PostgreSQL and Jaeger on one
+host, with secrets from an ignored `deploy/.env`; CI starts it on every
+server change, enrolls a device, runs the k6 smoke profile and checks that
+traces arrive ([docs/deployment.md](deployment.md),
+[ADR 0014](adr/0014-deploy-with-docker-compose-on-one-host.md)).
+
 ## Failure handling
 
 - **Retries:** pushes are idempotent thanks to mutation IDs, so the client
