@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import App from '../App';
 import { peekOutbox } from '../src/data/outbox';
+import { EncryptionUnavailableError } from '../src/db/expo-database';
 import { EnrollmentError } from '../src/sync/device-auth';
 import { SyncHttpError } from '../src/sync/transport';
 import { openTestStore, type TestStore } from '../src/testing/store';
@@ -209,6 +210,24 @@ describe('App', () => {
 
     expect(await screen.findByText(/clock is ahead of the server/)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
+  });
+
+  it('warns when a development build does not encrypt the data', async () => {
+    store.encrypted = false;
+    await renderApp();
+    expect(await screen.findByText(/does not encrypt the data on this device/)).toBeOnTheScreen();
+  });
+
+  it('shows no warning for an encrypted database', async () => {
+    store.encrypted = true;
+    await renderApp();
+    await screen.findByText('No patients yet.');
+    expect(screen.queryByText(/does not encrypt/)).toBeNull();
+  });
+
+  it('refuses to run without encryption in a release build', async () => {
+    await render(<App openStore={() => Promise.reject(new EncryptionUnavailableError())} />);
+    expect(await screen.findByText(/cannot encrypt the data on this device/)).toBeOnTheScreen();
   });
 
   it('reports a database that cannot be opened', async () => {
