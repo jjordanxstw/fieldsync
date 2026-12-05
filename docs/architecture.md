@@ -150,4 +150,4 @@ wrong.
 | Unit | Handlers, configuration, conflict policies, HLC; shared merge vectors; a property test that random histories merge to the same state in any causal order | `go test`, Jest |
 | Integration | Storage, push and pull against a real PostgreSQL (`FIELDSYNC_TEST_DATABASE_URL`, a fresh schema per test) | `go test`, PostgreSQL service in CI |
 | Simulation | Simulated devices with skewed clocks making random offline edits and resolutions over a network that drops and duplicates messages, with fixed seeds; asserts convergence of every replica and the database, and each policy invariant ([docs/simulation.md](simulation.md)) | `go test` against the real handlers and PostgreSQL; also in Jest against an in-memory server |
-| Load | k6 scenarios with thousands of devices syncing | *(planned)* |
+| Load | k6 scenario where every virtual user is a device that pushes and pulls, with shared records that conflict ([docs/load-testing.md](load-testing.md)) | Smoke profile in CI; example results in the docs |
