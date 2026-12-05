@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { type AppStore, openAppStore } from './src/data/open-store';
+import { EncryptionUnavailableError } from './src/db/expo-database';
 import { MainScreen } from './src/ui/MainScreen';
 import { StoreProvider } from './src/ui/store-context';
 import { colors } from './src/ui/theme';
@@ -15,7 +16,7 @@ interface Props {
 
 export default function App({ openStore = openAppStore }: Props) {
   const [store, setStore] = useState<AppStore | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,9 +26,13 @@ export default function App({ openStore = openAppStore }: Props) {
           setStore(opened);
         }
       },
-      () => {
+      (error: unknown) => {
         if (!cancelled) {
-          setFailed(true);
+          setFailure(
+            error instanceof EncryptionUnavailableError
+              ? 'This build of the app cannot encrypt the data on this device, so it does not store patients.'
+              : 'The local database could not be opened.',
+          );
         }
       },
     );
@@ -44,12 +49,18 @@ export default function App({ openStore = openAppStore }: Props) {
             fieldsync
           </Text>
           <Text style={styles.subtitle}>Offline-first field data collection</Text>
-          {failed ? (
-            <Text style={styles.error}>The local database could not be opened.</Text>
+          {failure !== null ? (
+            <Text style={styles.error}>{failure}</Text>
           ) : store === null ? (
             <Text style={styles.subtitle}>Opening local database…</Text>
           ) : (
             <StoreProvider store={store}>
+              {store.encrypted === false && (
+                <Text style={styles.warning} accessibilityRole="alert">
+                  This development build does not encrypt the data on this device. Use synthetic
+                  data only.
+                </Text>
+              )}
               <MainScreen />
             </StoreProvider>
           )}
@@ -66,4 +77,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
   subtitle: { fontSize: 16, color: colors.muted },
   error: { color: colors.error },
+  warning: { color: colors.warning, fontWeight: '600' },
 });

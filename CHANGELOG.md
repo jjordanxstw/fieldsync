@@ -76,6 +76,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Server: clinic tenancy. Records, mutations, changes and conflicts belong
   to the clinic of the device's token, with the clinic in every key, and
   pushes are serialized per clinic instead of server-wide (ADR 0011).
+- App: the device database is encrypted with SQLCipher and a 256-bit key
+  kept in the platform keystore; release builds refuse to run without
+  SQLCipher, and development builds without it (Expo Go) warn that data is
+  not encrypted (ADR 0012).
 - Server: `GET /readyz`, which answers 503 when the database cannot be
   reached, for load balancers and orchestrators.
 

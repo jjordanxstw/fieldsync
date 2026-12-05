@@ -25,7 +25,9 @@ This document describes how fieldsync is meant to work. Parts marked
 
 ### Mobile app (`mobile/`)
 
-- **Local database**: SQLite on the device via `expo-sqlite`, behind a small
+- **Local database**: SQLite on the device via `expo-sqlite`, encrypted with
+  SQLCipher and a random key from the platform keystore
+  ([ADR 0012](adr/0012-encrypt-the-device-database-with-sqlcipher.md)), behind a small
   `SqlDatabase` interface so the storage logic is tested against real SQLite
   (`node:sqlite`) in Jest
   ([ADR 0004](adr/0004-sqlite-interface-tested-with-node-sqlite.md)).
