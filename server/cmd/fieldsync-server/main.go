@@ -4,13 +4,16 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/jjordanxstw/fieldsync/server/internal/auth"
 	"github.com/jjordanxstw/fieldsync/server/internal/config"
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 	"github.com/jjordanxstw/fieldsync/server/internal/httpapi"
@@ -19,13 +22,26 @@ import (
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if err := run(logger); err != nil {
+	err := run(logger, os.Args[1:])
+	switch {
+	case errors.Is(err, errUsage):
+		os.Exit(2)
+	case err != nil:
 		logger.Error("server stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(logger *slog.Logger) error {
+func run(logger *slog.Logger, args []string) error {
+	if len(args) > 0 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
+		_, _ = fmt.Fprintln(os.Stdout, usage)
+		return nil
+	}
+	serve := len(args) == 0 || (len(args) == 1 && args[0] == "serve")
+	if !serve && !isAdminCommand(args) {
+		_, _ = fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s\n", strings.Join(args, " "), usage)
+		return errUsage
+	}
 	cfg, err := config.FromEnv()
 	if err != nil {
 		return err
@@ -42,7 +58,17 @@ func run(logger *slog.Logger) error {
 	if err := db.Migrate(ctx); err != nil {
 		return err
 	}
+	if isAdminCommand(args) {
+		return runAdmin(ctx, db, args, os.Stdout, os.Stderr, time.Now)
+	}
 
+	if cfg.TokenKey == nil {
+		return config.ErrNoTokenKey
+	}
+	tokens, err := auth.NewSigner(cfg.TokenKey, cfg.TokenTTL, nil)
+	if err != nil {
+		return err
+	}
 	clock, err := hlc.NewClock("server", hlc.WithMaxDrift(cfg.MaxClockDrift))
 	if err != nil {
 		return err
@@ -50,7 +76,7 @@ func run(logger *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.NewHandler(logger, db, clock),
+		Handler:           httpapi.NewHandler(logger, db, clock, tokens),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

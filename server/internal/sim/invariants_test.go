@@ -28,6 +28,9 @@ func (w *world) check() {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	if err := w.net.register(observer, w.code); err != nil {
+		w.fatalf("register the observer: %v", err)
+	}
 	if err := w.sync(observer); err != nil {
 		w.fatalf("observer sync: %v", err)
 	}

@@ -83,7 +83,7 @@ func TestConflictEndToEnd(t *testing.T) {
 	pushAs := func(device string, mutations ...string) {
 		t.Helper()
 		body := fmt.Sprintf(`{"device_id":%q,"mutations":[%s]}`, device, strings.Join(mutations, ","))
-		resp := postPush(t, srv, "application/json", body)
+		resp := postPushAs(t, srv, device, body)
 		defer func() { _ = resp.Body.Close() }()
 		var got pushResponse
 		if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {

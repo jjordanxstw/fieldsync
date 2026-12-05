@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jjordanxstw/fieldsync/server/internal/auth"
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 	"github.com/jjordanxstw/fieldsync/server/internal/store"
 )
@@ -23,23 +24,35 @@ type SyncStore interface {
 // readyTimeout bounds the database check of GET /readyz.
 const readyTimeout = 2 * time.Second
 
+// Store is everything the handlers need from storage. *store.Store
+// implements it.
+type Store interface {
+	SyncStore
+	DeviceStore
+}
+
 // NewHandler returns the root HTTP handler with every route registered.
 // clock is the server's HLC; it must have a drift bound, which limits how far
-// ahead pushed timestamps may be.
-func NewHandler(logger *slog.Logger, sync SyncStore, clock *hlc.Clock) http.Handler {
-	api := &api{logger: logger, sync: sync, clock: clock}
+// ahead pushed timestamps may be. tokens signs and checks device access
+// tokens; the sync endpoints require one.
+func NewHandler(logger *slog.Logger, s Store, clock *hlc.Clock, tokens *auth.Signer) http.Handler {
+	api := &api{logger: logger, sync: s, devices: s, clock: clock, tokens: tokens}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", api.handleHealth)
 	mux.HandleFunc("GET /readyz", api.handleReady)
-	mux.HandleFunc("POST /v2/sync/push", api.handlePush)
-	mux.HandleFunc("GET /v2/sync/pull", api.handlePull)
+	mux.HandleFunc("POST /v2/devices/register", api.handleRegister)
+	mux.HandleFunc("POST /v2/devices/token", api.handleToken)
+	mux.HandleFunc("POST /v2/sync/push", api.requireDevice(api.handlePush))
+	mux.HandleFunc("GET /v2/sync/pull", api.requireDevice(api.handlePull))
 	return mux
 }
 
 type api struct {
-	logger *slog.Logger
-	sync   SyncStore
-	clock  *hlc.Clock
+	logger  *slog.Logger
+	sync    SyncStore
+	devices DeviceStore
+	clock   *hlc.Clock
+	tokens  *auth.Signer
 }
 
 type healthResponse struct {

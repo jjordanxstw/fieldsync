@@ -22,7 +22,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(NewHandler(logger, nil, clock))
+	srv := httptest.NewServer(NewHandler(logger, nil, clock, testSigner(t)))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -76,7 +76,7 @@ func TestHealthzRejectsOtherMethods(t *testing.T) {
 func TestReadyz(t *testing.T) {
 	tests := []struct {
 		name   string
-		store  SyncStore
+		store  Store
 		status int
 	}{
 		{"database reachable", &fakeStore{}, http.StatusOK},
