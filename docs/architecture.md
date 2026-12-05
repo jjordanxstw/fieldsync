@@ -93,6 +93,11 @@ This document describes how fieldsync is meant to work. Parts marked
   foreign keys, plus `field_hlcs` and `item_tags`; a `mutations` table
   records applied mutation IDs, and a `conflicts` table keeps every conflict,
   open or closed, with the mutations that opened and closed it.
+- **Tenancy**: every synced row and every mutation, change and conflict
+  belongs to a clinic, and the clinic is part of the keys, so the same ID in
+  two clinics names two rows. The clinic comes from the access token, every
+  query filters on it, and pushes are serialized per clinic
+  ([ADR 0011](adr/0011-clinic-tenancy-in-every-table.md)).
 - **Administration**: the server binary also has admin commands to create
   clinics and enrollment codes and to revoke devices. Enrollment codes and
   device secrets are stored only as SHA-256 hashes.
@@ -103,7 +108,7 @@ This document describes how fieldsync is meant to work. Parts marked
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| Clinic | id, name | Tenant boundary *(planned, Phase 5)* |
+| Clinic | id, name | Tenant boundary: every other row belongs to one clinic |
 | Patient | id, given_name, family_name, sex, date_of_birth, phone, village, allergies, tags | `allergies` needs review on conflict; `tags` is an add-wins set |
 | Visit | id, patient_id, visited_at, location, reason | |
 | Vitals | id, visit_id, recorded_at, systolic_mmhg, diastolic_mmhg, pulse_bpm, temperature_c, weight_kg | |
