@@ -179,3 +179,43 @@ func TestPushRejectsAnotherDevicesID(t *testing.T) {
 		t.Errorf("error = %+v, store calls = %d", got, fake.calls)
 	}
 }
+
+// TestTokensScopeSyncToTheirClinic pushes as devices of two clinics over
+// HTTP and checks that each pulls only its own clinic's changes.
+func TestTokensScopeSyncToTheirClinic(t *testing.T) {
+	s := storetest.New(t)
+	const otherClinic = "01a23933-6800-7000-8000-0000000000cb"
+	if err := s.CreateClinic(t.Context(), otherClinic, "Hilltop"); err != nil {
+		t.Fatal(err)
+	}
+	srv := newPushServer(t, s)
+	other := "01a23933-6800-7000-8000-0000000000b2"
+	otherToken, err := testSigner(t).Issue(auth.Identity{DeviceID: other, ClinicID: otherClinic})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp := postPush(t, srv, "application/json", pushBody(mutationJSON("01a23e59-c400-7000-8000-000000000101", testNow)))
+	_ = resp.Body.Close()
+
+	pullAs := func(token string) int {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/v2/sync/pull", http.NoBody)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var page pullResponse
+		if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
+			t.Fatal(err)
+		}
+		return len(page.Changes)
+	}
+	if got := pullAs(testToken(t)); got != 1 {
+		t.Errorf("the pushing clinic pulled %d changes, want 1", got)
+	}
+	if got := pullAs(otherToken); got != 0 {
+		t.Errorf("the other clinic pulled %d changes, want 0", got)
+	}
+}

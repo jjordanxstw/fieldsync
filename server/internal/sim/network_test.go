@@ -63,7 +63,7 @@ type network struct {
 	random *rand.Rand
 	// lossRate and duplicateRate are probabilities per request.
 	lossRate, duplicateRate float64
-	// applied lists mutation IDs in the order the server applied them.
+	// applied lists writeKeys in the order the server applied them.
 	applied  []string
 	rejected []pushResult
 	stats    stats
@@ -149,7 +149,7 @@ func (n *network) sendPush(d *device, body []byte) (pushResponse, error) {
 	for _, r := range resp.Results {
 		switch r.Status {
 		case "applied":
-			n.applied = append(n.applied, r.MutationID)
+			n.applied = append(n.applied, writeKey(d.clinic, r.MutationID))
 		case "rejected":
 			n.rejected = append(n.rejected, r)
 		}
