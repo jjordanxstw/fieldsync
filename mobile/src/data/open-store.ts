@@ -1,8 +1,10 @@
 import { getRandomBytes } from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
 
 import { openExpoDatabase } from '../db/expo-database';
 import { migrate } from '../db/migrations';
 import { createIdGenerator } from '../domain/ids';
+import { DeviceAuth, type Enrollment, type SecretStore } from '../sync/device-auth';
 import { createHttpTransport } from '../sync/http-transport';
 import { SyncClient } from '../sync/sync-client';
 import { loadDevice } from './device';
@@ -16,10 +18,27 @@ export interface AppStore {
   sync: Pick<SyncClient, 'sync'> | null;
   /** Syncs automatically this often while the app is open; off when absent. */
   autoSyncIntervalMs?: number;
+  /**
+   * Enrolls the device with the server. Sync needs an enrolled device; when
+   * absent, the device needs no enrollment (tests and previews).
+   */
+  enrollment?: Enrollment;
 }
 
 /** How often the app syncs on its own while it is open. */
 export const AUTO_SYNC_INTERVAL_MS = 60_000;
+
+/**
+ * The platform keystore: the iOS keychain or the Android keystore. The
+ * secret never leaves this device, not even in backups.
+ */
+export const secureStore: SecretStore = {
+  get: (key) => SecureStore.getItemAsync(key),
+  set: (key, value) =>
+    SecureStore.setItemAsync(key, value, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    }),
+};
 
 /**
  * Opens the on-device database, applies migrations, restores the device
@@ -33,14 +52,17 @@ export async function openAppStore(
   await migrate(db);
   const newId = createIdGenerator(getRandomBytes);
   const { deviceId, clock } = await loadDevice(db, newId);
-  const sync =
-    syncUrl === undefined || syncUrl === ''
-      ? null
-      : new SyncClient({ db, clock, deviceId, transport: createHttpTransport(syncUrl) });
+  const repo = new Repository({ db, clock, newId });
+  if (syncUrl === undefined || syncUrl === '') {
+    return { repo, deviceId, sync: null };
+  }
+  const auth = new DeviceAuth({ baseUrl: syncUrl, deviceId, secrets: secureStore });
+  const transport = createHttpTransport(syncUrl, fetch, auth);
   return {
-    repo: new Repository({ db, clock, newId }),
+    repo,
     deviceId,
-    sync,
-    autoSyncIntervalMs: sync === null ? undefined : AUTO_SYNC_INTERVAL_MS,
+    sync: new SyncClient({ db, clock, deviceId, transport }),
+    autoSyncIntervalMs: AUTO_SYNC_INTERVAL_MS,
+    enrollment: auth,
   };
 }

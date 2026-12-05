@@ -21,6 +21,6 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["expo-sqlite", "expo-asset"]
+    "plugins": ["expo-sqlite", "expo-asset", "expo-secure-store"]
   }
 }
