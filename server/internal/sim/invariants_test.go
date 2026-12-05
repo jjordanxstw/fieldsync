@@ -2,8 +2,10 @@ package sim
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/jjordanxstw/fieldsync/server/internal/domain"
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
@@ -23,36 +25,55 @@ func (w *world) check() {
 		}
 	}
 
+	for i, clinic := range clinics {
+		w.checkClinic(clinic, fmt.Sprintf("01a23933-6800-7000-8000-0000000000f%d", i))
+	}
+}
+
+// checkClinic checks one clinic's end state. The clinics reuse each other's
+// IDs, so a write that leaked from the other clinic would show up as a
+// value no write of this clinic set.
+func (w *world) checkClinic(clinic, observerID string) {
+	w.t.Helper()
 	// A device that never edited anything pulls the whole change log.
-	observer, err := newDevice("01a23933-6800-7000-8000-0000000000ff", 0, func() int64 { return w.now })
+	observer, err := newDevice(observerID, clinic, 0, func() int64 { return w.now })
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	if err := w.net.register(observer, w.code); err != nil {
-		w.fatalf("register the observer: %v", err)
+	if err := w.net.register(observer, w.codes[clinic]); err != nil {
+		w.fatalf("register the observer of clinic %s: %v", clinic, err)
 	}
 	if err := w.sync(observer); err != nil {
 		w.fatalf("observer sync: %v", err)
 	}
 	want := observer.records
 	for _, d := range w.devices {
-		w.sameRecords("device "+d.id, d.records, want)
+		if d.clinic == clinic {
+			w.sameRecords("device "+d.id, d.records, want)
+		}
 	}
 
-	replay := map[string]*domain.State{}
-	for _, id := range w.net.applied {
-		wr := w.writes[id]
-		if wr == nil {
-			w.fatalf("the server applied unknown mutation %s", id)
+	var applied []*write
+	prefix := writeKey(clinic, "")
+	for _, key := range w.net.applied {
+		if strings.HasPrefix(key, prefix) {
+			wr := w.writes[key]
+			if wr == nil {
+				w.fatalf("the server applied unknown mutation %s", key)
+			}
+			applied = append(applied, wr)
 		}
+	}
+	replay := map[string]*domain.State{}
+	for _, wr := range applied {
 		if replay[wr.entityID] == nil {
 			replay[wr.entityID] = domain.NewState()
 		}
 		domain.Apply(patientEntity, replay[wr.entityID], domain.Write{HLC: wr.ts, Fields: wr.fields, Base: wr.base})
 	}
-	w.sameRecords("replay of the server's order", replay, want)
-	w.sameRecords("database", w.loadDatabase(), want)
-	w.checkPolicies(want)
+	w.sameRecords("replay of the server's order for clinic "+clinic, replay, want)
+	w.sameRecords("database of clinic "+clinic, w.loadDatabase(clinic), want)
+	w.checkPolicies(want, applied)
 }
 
 // sameRecords fails with the first record that differs.
@@ -71,12 +92,13 @@ func (w *world) sameRecords(what string, got, want map[string]*domain.State) {
 	}
 }
 
-// loadDatabase reads every patient and open conflict from PostgreSQL.
-func (w *world) loadDatabase() map[string]*domain.State {
+// loadDatabase reads every patient and open conflict of a clinic from
+// PostgreSQL.
+func (w *world) loadDatabase(clinic string) map[string]*domain.State {
 	w.t.Helper()
 	ctx := w.t.Context()
 	out := map[string]*domain.State{}
-	rows, err := w.pool.Query(ctx, "SELECT id::text, to_jsonb(p), field_hlcs, item_tags FROM patients p")
+	rows, err := w.pool.Query(ctx, "SELECT id::text, to_jsonb(p), field_hlcs, item_tags FROM patients p WHERE clinic_id = $1", clinic)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -109,7 +131,7 @@ func (w *world) loadDatabase() map[string]*domain.State {
 	}
 
 	conflicts, err := w.pool.Query(ctx,
-		"SELECT entity_id::text, field, candidates FROM conflicts WHERE entity = 'patient' AND resolved_by IS NULL")
+		"SELECT entity_id::text, field, candidates FROM conflicts WHERE clinic_id = $1 AND entity = 'patient' AND resolved_by IS NULL", clinic)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -147,11 +169,10 @@ func (w *world) loadDatabase() map[string]*domain.State {
 //     collapsed into an equal newer value that is itself accounted for;
 //   - add-wins: an item is in the set while one of its additions has not
 //     been cancelled by a removal whose writer saw it.
-func (w *world) checkPolicies(records map[string]*domain.State) {
+func (w *world) checkPolicies(records map[string]*domain.State, applied []*write) {
 	w.t.Helper()
 	byRecord := map[string][]*write{}
-	for _, id := range w.net.applied {
-		wr := w.writes[id]
+	for _, wr := range applied {
 		byRecord[wr.entityID] = append(byRecord[wr.entityID], wr)
 	}
 	for id, s := range records {

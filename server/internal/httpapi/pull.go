@@ -52,7 +52,8 @@ func (a *api) handlePull(w http.ResponseWriter, r *http.Request) {
 		limit = n
 	}
 
-	page, err := a.sync.Pull(r.Context(), after, limit)
+	id, _ := identityFrom(r.Context())
+	page, err := a.sync.Pull(r.Context(), id.ClinicID, after, limit)
 	if errors.Is(err, store.ErrCursorAhead) {
 		a.writeError(w, http.StatusBadRequest, codeInvalidCursor, "cursor is ahead of the server's change log")
 		return

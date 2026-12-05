@@ -26,6 +26,7 @@ type write struct {
 // changes are applied with the client rule.
 type device struct {
 	id      string
+	clinic  string
 	secret  string
 	token   string
 	clock   *hlc.Clock
@@ -35,12 +36,12 @@ type device struct {
 	cursor  string
 }
 
-func newDevice(id string, skewMs int64, now func() int64) (*device, error) {
+func newDevice(id, clinic string, skewMs int64, now func() int64) (*device, error) {
 	clock, err := hlc.NewClock(id, hlc.WithPhysicalClock(func() int64 { return now() + skewMs }))
 	if err != nil {
 		return nil, err
 	}
-	return &device{id: id, clock: clock, skewMs: skewMs, records: map[string]*domain.State{}}, nil
+	return &device{id: id, clinic: clinic, clock: clock, skewMs: skewMs, records: map[string]*domain.State{}}, nil
 }
 
 // recordIDs returns the IDs of the records the device has, in order.

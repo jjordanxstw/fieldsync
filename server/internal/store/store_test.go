@@ -57,6 +57,7 @@ func TestSchemaMatchesDomain(t *testing.T) {
 			"id":         {dataType: "uuid"},
 			"field_hlcs": {dataType: "jsonb"},
 			"item_tags":  {dataType: "jsonb"},
+			"clinic_id":  {dataType: "uuid"},
 		}
 		for _, f := range e.Fields {
 			// add_wins sets are never null: an empty set has no items.
@@ -83,8 +84,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion() error = %v", err)
 	}
-	if version != 4 {
-		t.Errorf("SchemaVersion() = %d, want 4", version)
+	if version != 5 {
+		t.Errorf("SchemaVersion() = %d, want 5", version)
 	}
 	if err := s.Ping(ctx); err != nil {
 		t.Errorf("Ping() error = %v", err)

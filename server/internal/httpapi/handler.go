@@ -14,10 +14,11 @@ import (
 )
 
 // SyncStore applies pushed mutations, serves the change log and reports
-// whether its database is reachable. *store.Store implements it.
+// whether its database is reachable. Every call is scoped to one clinic.
+// *store.Store implements it.
 type SyncStore interface {
-	Push(ctx context.Context, deviceID string, mutations []json.RawMessage) ([]store.PushResult, error)
-	Pull(ctx context.Context, after int64, limit int) (store.PullPage, error)
+	Push(ctx context.Context, clinicID, deviceID string, mutations []json.RawMessage) ([]store.PushResult, error)
+	Pull(ctx context.Context, clinicID string, after int64, limit int) (store.PullPage, error)
 	Ping(ctx context.Context) error
 }
 

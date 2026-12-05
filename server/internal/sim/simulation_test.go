@@ -31,9 +31,9 @@ const (
 )
 
 const (
-	baseWall    = int64(1_796_342_400_000) // 2026-12-04T00:00:00Z
-	clinicID    = "01a23933-6800-7000-8000-0000000000c1"
-	deviceCount = 4
+	baseWall = int64(1_796_342_400_000) // 2026-12-04T00:00:00Z
+	// devicesPerClinic devices sync with each clinic.
+	devicesPerClinic = 3
 	// tokenTTL is short, so devices refresh their tokens during a run.
 	tokenTTL      = 2 * time.Minute
 	pushBatchSize = 5
@@ -41,6 +41,9 @@ const (
 )
 
 var (
+	// clinics share one server. They use the same record and mutation IDs,
+	// so any leak or collision between them breaks the invariants.
+	clinics          = []string{"01a23933-6800-7000-8000-0000000000c1", "01a23933-6800-7000-8000-0000000000c2"}
 	names            = []string{"Amara", "Somchai", "Lee", "Nadia", "Tomas"}
 	villages         = []any{"Riverside", "Hilltop", "Lakeside", nil}
 	allergyPool      = [][]string{nil, {}, {"penicillin"}, {"latex"}, {"penicillin", "latex"}, {"sulfa"}, {"latex", "peanuts"}}
@@ -121,11 +124,12 @@ type world struct {
 	net     *network
 	pool    *pgxpool.Pool
 	devices []*device
-	// code is the enrollment code the devices register with.
-	code string
-	// writes holds every write a device made, by mutation ID.
-	writes        map[string]*write
-	nextID        int
+	// codes holds each clinic's enrollment code.
+	codes map[string]string
+	// writes holds every write a device made, by writeKey.
+	writes map[string]*write
+	// nextID counts IDs per clinic, so both clinics use the same IDs.
+	nextID        map[string]int
 	resolutions   int
 	conflictsSeen int
 }
@@ -133,7 +137,10 @@ type world struct {
 func newWorld(t *testing.T, seed uint64) *world {
 	t.Helper()
 	s, pool := storetest.NewWithPool(t)
-	w := &world{t: t, seed: seed, random: rand.New(rand.NewPCG(seed, seed^0x5eed)), now: baseWall, pool: pool, writes: map[string]*write{}}
+	w := &world{
+		t: t, seed: seed, random: rand.New(rand.NewPCG(seed, seed^0x5eed)), now: baseWall, pool: pool,
+		codes: map[string]string{}, writes: map[string]*write{}, nextID: map[string]int{},
+	}
 	serverClock, err := hlc.NewClock("server",
 		hlc.WithMaxDrift(5*time.Minute), hlc.WithPhysicalClock(func() int64 { return w.now }))
 	if err != nil {
@@ -147,32 +154,41 @@ func newWorld(t *testing.T, seed uint64) *world {
 	t.Cleanup(srv.Close)
 	w.net = &network{ctx: t.Context(), srv: srv, random: w.random}
 
-	// Every device, and the observer that checks the end state, enrolls
-	// with one shared code.
-	w.code = auth.NewEnrollmentCode()
-	normalized, _ := auth.NormalizeEnrollmentCode(w.code)
-	if err := s.CreateClinic(t.Context(), clinicID, "Simulation"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.CreateEnrollmentCode(t.Context(), clinicID, auth.Hash(normalized), deviceCount+1, time.UnixMilli(baseWall).Add(24*time.Hour)); err != nil {
-		t.Fatal(err)
+	// The devices of each clinic, and the observer that checks the end
+	// state, enroll with the clinic's code.
+	for i, clinic := range clinics {
+		code := auth.NewEnrollmentCode()
+		normalized, _ := auth.NormalizeEnrollmentCode(code)
+		if err := s.CreateClinic(t.Context(), clinic, fmt.Sprintf("Simulation %d", i+1)); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CreateEnrollmentCode(t.Context(), clinic, auth.Hash(normalized), devicesPerClinic+1, time.UnixMilli(baseWall).Add(24*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		w.codes[clinic] = code
 	}
 
-	for i := range deviceCount {
+	for i := range devicesPerClinic * len(clinics) {
 		// Clocks are up to two minutes behind or four minutes ahead, inside
 		// the server's five-minute drift bound.
 		skew := w.random.Int64N(360_000) - 120_000
-		d, err := newDevice(fmt.Sprintf("01a23933-6800-7000-8000-%012x", i+1), skew, func() int64 { return w.now })
+		clinic := clinics[i%len(clinics)]
+		d, err := newDevice(fmt.Sprintf("01a23933-6800-7000-8000-%012x", i+1), clinic, skew, func() int64 { return w.now })
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := w.net.register(d, w.code); err != nil {
+		if err := w.net.register(d, w.codes[clinic]); err != nil {
 			t.Fatalf("register %s: %v", d.id, err)
 		}
 		w.devices = append(w.devices, d)
 	}
 	w.net.lossRate, w.net.duplicateRate = 0.3, 0.1
 	return w
+}
+
+// writeKey identifies a write across clinics, which reuse mutation IDs.
+func writeKey(clinic, mutationID string) string {
+	return clinic + "/" + mutationID
 }
 
 // randomKey returns a token key from the run's random source, so runs stay
@@ -185,9 +201,11 @@ func randomKey(r *rand.Rand) []byte {
 	return key
 }
 
-func (w *world) newID(prefix string) string {
-	w.nextID++
-	return fmt.Sprintf("%s-%012x", prefix, w.nextID)
+// newID returns the clinic's next ID with the given prefix. Both clinics
+// count from one, so they produce the same IDs.
+func (w *world) newID(clinic, prefix string) string {
+	w.nextID[clinic]++
+	return fmt.Sprintf("%s-%012x", prefix, w.nextID[clinic])
 }
 
 func (w *world) fatalf(format string, args ...any) {
@@ -240,7 +258,7 @@ func (w *world) randomEdit(d *device) {
 		if w.random.IntN(2) == 0 {
 			values["tags"] = w.randomTags()
 		}
-		wr, err = d.edit(domain.OpCreate, w.newID("01a23e22-d580-7000-8000"), values, "", func() string { return w.newID("01a23e59-c400-7000-8000") })
+		wr, err = d.edit(domain.OpCreate, w.newID(d.clinic, "01a23e22-d580-7000-8000"), values, "", func() string { return w.newID(d.clinic, "01a23e59-c400-7000-8000") })
 	default:
 		id := pick(w.random, ids)
 		if open := d.records[id].Conflicts["allergies"]; open != nil && w.random.IntN(2) == 0 {
@@ -258,7 +276,7 @@ func (w *world) randomEdit(d *device) {
 				}
 				choice = merged
 			}
-			wr, err = d.edit(domain.OpUpdate, id, map[string]any{"allergies": choice}, "allergies", func() string { return w.newID("01a23e59-c400-7000-8000") })
+			wr, err = d.edit(domain.OpUpdate, id, map[string]any{"allergies": choice}, "allergies", func() string { return w.newID(d.clinic, "01a23e59-c400-7000-8000") })
 			w.resolutions++
 			break
 		}
@@ -269,13 +287,13 @@ func (w *world) randomEdit(d *device) {
 			{"allergies": pick(w.random, allergyPool)},
 			{"tags": w.randomTags()},
 		}
-		wr, err = d.edit(domain.OpUpdate, id, pick(w.random, edits), "", func() string { return w.newID("01a23e59-c400-7000-8000") })
+		wr, err = d.edit(domain.OpUpdate, id, pick(w.random, edits), "", func() string { return w.newID(d.clinic, "01a23e59-c400-7000-8000") })
 	}
 	if err != nil {
 		w.fatalf("edit on %s: %v", d.id, err)
 	}
 	if wr != nil {
-		w.writes[wr.id] = wr
+		w.writes[writeKey(d.clinic, wr.id)] = wr
 	}
 }
 

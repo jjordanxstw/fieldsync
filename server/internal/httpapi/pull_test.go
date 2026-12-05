@@ -22,7 +22,8 @@ type pullStore struct {
 	err   error
 }
 
-func (p *pullStore) Pull(_ context.Context, after int64, limit int) (store.PullPage, error) {
+func (p *pullStore) Pull(_ context.Context, clinicID string, after int64, limit int) (store.PullPage, error) {
+	p.clinic = clinicID
 	p.after, p.limit = after, limit
 	return p.page, p.err
 }

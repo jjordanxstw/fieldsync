@@ -36,7 +36,7 @@ func TestPullPagesThroughTheChangeLog(t *testing.T) {
 	var cursor int64
 	pages := 0
 	for {
-		page, err := s.Pull(t.Context(), cursor, 2)
+		page, err := s.Pull(t.Context(), storetest.Clinic, cursor, 2)
 		if err != nil {
 			t.Fatalf("Pull(%d) error = %v", cursor, err)
 		}
@@ -66,7 +66,7 @@ func TestPullReturnsChangeContents(t *testing.T) {
 	h := hlcAt(baseWall, 0, deviceA)
 	push(t, s, deviceA, createPatient(t, &b, h))
 
-	page, err := s.Pull(t.Context(), 0, 10)
+	page, err := s.Pull(t.Context(), storetest.Clinic, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,33 +89,33 @@ func TestPullReturnsChangeContents(t *testing.T) {
 func TestPullAtTheEndOfTheLog(t *testing.T) {
 	s := storetest.New(t)
 
-	page, err := s.Pull(t.Context(), 0, 10)
+	page, err := s.Pull(t.Context(), storetest.Clinic, 0, 10)
 	if err != nil || len(page.Changes) != 0 || page.HasMore {
 		t.Fatalf("empty log: page = %+v, err = %v", page, err)
 	}
 
 	seedPatients(t, s, 2)
-	all, err := s.Pull(t.Context(), 0, 10)
+	all, err := s.Pull(t.Context(), storetest.Clinic, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	last := all.Changes[len(all.Changes)-1].Seq
-	page, err = s.Pull(t.Context(), last, 10)
+	page, err = s.Pull(t.Context(), storetest.Clinic, last, 10)
 	if err != nil || len(page.Changes) != 0 || page.HasMore {
 		t.Errorf("at the end: page = %+v, err = %v", page, err)
 	}
 
-	if _, err := s.Pull(t.Context(), last+1, 10); !errors.Is(err, store.ErrCursorAhead) {
+	if _, err := s.Pull(t.Context(), storetest.Clinic, last+1, 10); !errors.Is(err, store.ErrCursorAhead) {
 		t.Errorf("past the end: err = %v, want ErrCursorAhead", err)
 	}
 }
 
 func TestPullRejectsInvalidRanges(t *testing.T) {
 	s := storetest.New(t)
-	if _, err := s.Pull(t.Context(), -1, 10); err == nil {
+	if _, err := s.Pull(t.Context(), storetest.Clinic, -1, 10); err == nil {
 		t.Error("negative cursor accepted")
 	}
-	if _, err := s.Pull(t.Context(), 0, 0); err == nil {
+	if _, err := s.Pull(t.Context(), storetest.Clinic, 0, 0); err == nil {
 		t.Error("zero limit accepted")
 	}
 }

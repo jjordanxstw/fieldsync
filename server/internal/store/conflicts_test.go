@@ -295,7 +295,7 @@ func TestPullReturnsBaseAndConflicts(t *testing.T) {
 	push(t, s, deviceB, b.mutation(t, "patient", patientID, "update", hlcAt(baseWall+1000, 0, deviceB),
 		map[string]any{"allergies": []string{"latex"}, "tags": map[string]any{"add": []string{"follow-up"}}}))
 
-	page, err := s.Pull(t.Context(), 0, 10)
+	page, err := s.Pull(t.Context(), storetest.Clinic, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

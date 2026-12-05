@@ -8,7 +8,10 @@ integration tests, against the real HTTP handlers and PostgreSQL.
 
 Each run is driven by one seed, so it is fully reproducible.
 
-1. Four simulated devices start with skewed clocks: from two minutes behind
+1. Two clinics share one server, with three simulated devices each. The
+   clinics deliberately use the same record and mutation IDs, so any leak
+   or collision between them breaks the checks. Devices start with skewed
+   clocks: from two minutes behind
    to four minutes ahead of the server, inside the server's five-minute
    drift bound. Each enrolls with an enrollment code. Access tokens last two
    simulated minutes, so devices renew them during the run.
@@ -33,9 +36,11 @@ Each run is driven by one seed, so it is fully reproducible.
 
 - **No rejections and empty outboxes:** every mutation a device made was
   valid and is eventually acknowledged.
-- **Convergence:** every device holds exactly the same records, field
-  clocks, item tags and open conflicts as a fresh observer that pulls the
-  whole change log.
+- **Convergence:** within each clinic, every device holds exactly the same
+  records, field clocks, item tags and open conflicts as a fresh observer
+  that pulls the whole change log.
+- **Isolation:** every check below runs per clinic, against that clinic's
+  writes only.
 - **Persistence:** replaying the mutations through the domain merge
   function, in the order the server applied them, gives the same state, and
   so do the `patients` and `conflicts` tables.

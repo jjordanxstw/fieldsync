@@ -73,6 +73,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   secret and use 15-minute HMAC-signed access tokens, which push and pull
   require (ADR 0010). The app asks for the enrollment code and keeps the
   secret in expo-secure-store.
+- Server: clinic tenancy. Records, mutations, changes and conflicts belong
+  to the clinic of the device's token, with the clinic in every key, and
+  pushes are serialized per clinic instead of server-wide (ADR 0011).
 - Server: `GET /readyz`, which answers 503 when the database cannot be
   reached, for load balancers and orchestrators.
 
