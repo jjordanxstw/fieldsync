@@ -140,6 +140,8 @@ Configuration comes from environment variables:
 | `FIELDSYNC_MAX_CLOCK_DRIFT` | `5m` | How far ahead of the server's clock a pushed HLC may be |
 | `FIELDSYNC_TOKEN_KEY` | *(required to serve)* | Base64 key of at least 32 bytes that signs device access tokens |
 | `FIELDSYNC_TOKEN_TTL` | `15m` | How long an access token is valid |
+| `FIELDSYNC_OTEL_ENABLED` | `false` | Export OpenTelemetry traces over OTLP/HTTP ([ADR 0013](docs/adr/0013-opentelemetry-tracing-off-by-default.md)) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | Where traces go, when tracing is on (standard OpenTelemetry variable) |
 
 ### Mobile
 
