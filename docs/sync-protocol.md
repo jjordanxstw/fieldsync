@@ -491,6 +491,10 @@ device secret, and exchanges the secret for access tokens:
   `403 device_mismatch`.
 - Access tokens are opaque to clients. They expire after `expires_in`
   seconds (15 minutes by default).
+- Every device belongs to one clinic. Push and pull work on that clinic's
+  data only: records, mutation IDs, conflicts and the change log of other
+  clinics are invisible, and the same ID in two clinics names two different
+  records ([ADR 0011](adr/0011-clinic-tenancy-in-every-table.md)).
 
 ### `POST /v2/sync/push`
 
@@ -682,8 +686,9 @@ A push request runs in one PostgreSQL transaction:
 
 1. Check every mutation's HLC against the drift bound. If one fails, roll
    back and return `422 clock_drift`.
-2. Take a transaction-level advisory lock that serializes change-log writers
-   (see [Why pushes are serialized](#why-pushes-are-serialized)).
+2. Take a transaction-level advisory lock that serializes the clinic's
+   change-log writers (see [Why pushes are serialized](#why-pushes-are-serialized)).
+   Pushes of different clinics do not wait for each other.
 3. For each mutation, in order:
    1. If its ID is valid and already recorded, the result is `duplicate`.
    2. Validate it, then run the server-side checks. On failure the result is

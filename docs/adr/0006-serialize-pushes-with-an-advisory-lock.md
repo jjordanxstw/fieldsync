@@ -48,3 +48,6 @@ removed.
 - Pulls are plain reads and do not take the lock.
 - If throughput becomes a problem, the safe-horizon approach can replace the
   lock without changing the protocol.
+- Since [ADR 0011](0011-clinic-tenancy-in-every-table.md) the lock is per
+  clinic (its second key is a hash of the clinic ID), so only pushes of the
+  same clinic wait for each other.
