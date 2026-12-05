@@ -465,7 +465,32 @@ adds no change. The first change for a record is always its `create`.
 
 ## Endpoints
 
-There is no authentication in v2. Device authentication arrives in Phase 5.
+### Authentication
+
+Devices authenticate with short-lived access tokens
+([ADR 0010](adr/0010-device-authentication-with-enrollment-codes.md)). A
+device enrolls once with an enrollment code from an operator, receives a
+device secret, and exchanges the secret for access tokens:
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /v2/devices/register` | `{"device_id": "<uuid>", "enrollment_code": "7KQF-9M2X-T4BD"}` | `201` with `device_id`, `clinic_id`, `device_secret`, `access_token`, `token_type` (`"Bearer"`) and `expires_in` (seconds) |
+| `POST /v2/devices/token` | `{"device_id": "<uuid>", "device_secret": "<secret>"}` | `200` with `access_token`, `token_type` and `expires_in` |
+
+- An enrollment code is 12 characters of Crockford base32, usually shown in
+  groups of four. The server ignores case, spaces and dashes, and reads `O`
+  as `0` and `I` or `L` as `1`. A code enrolls a limited number of devices
+  and expires.
+- The device secret is shown only once. Clients MUST keep it in secure
+  storage and MUST NOT send it anywhere else.
+- `POST /v2/sync/push` and `GET /v2/sync/pull` require
+  `Authorization: Bearer <access_token>`. Without a valid, unexpired token
+  the server answers `401 unauthorized` with a `WWW-Authenticate: Bearer`
+  header; the client then gets a new token and retries once.
+- A push whose `device_id` is not the token's device is refused with
+  `403 device_mismatch`.
+- Access tokens are opaque to clients. They expire after `expires_in`
+  seconds (15 minutes by default).
 
 ### `POST /v2/sync/push`
 
@@ -548,6 +573,11 @@ Requests that fail as a whole return an error status and this body:
 | Status | Code | When |
 |---|---|---|
 | 400 | `invalid_request` | The body is not valid JSON, has unknown members, or breaks a rule for `device_id` or `mutations` |
+| 401 | `unauthorized` | The access token is missing, malformed, forged or expired |
+| 401 | `invalid_enrollment_code` | Registration: the code is malformed, unknown, expired or used up |
+| 401 | `invalid_credentials` | Token: the device is unknown or revoked, or the secret is wrong |
+| 403 | `device_mismatch` | Push: `device_id` is not the device of the access token |
+| 409 | `device_exists` | Registration: a device with this ID is already registered |
 | 400 | `invalid_cursor` | The cursor is malformed, or is ahead of the server's change log |
 | 400 | `invalid_limit` | `limit` is not an integer from 1 to 500 |
 | 413 | `payload_too_large` | The body is larger than 1 MiB |
@@ -576,6 +606,8 @@ Mutation-level error codes, returned inside `results`:
 |---|---|
 | Mutations per push | 1 to 200 |
 | Push body size | 1 MiB |
+| Registration and token body size | 4 KiB |
+| Access token lifetime | 15 minutes by default (`FIELDSYNC_TOKEN_TTL`) |
 | Changes per pull | 1 to 500, default 100 |
 | Items per list of a set operation | at most 50 |
 | HLCs per `base` entry | at most 100 |
@@ -598,6 +630,11 @@ Mutation-level error codes, returned inside `results`:
    write always wins last-writer-wins, since its HLC is the newest the
    device has seen),
 5. appends the mutation to the outbox.
+
+**Enrollment.** Before its first sync, the device registers with an
+enrollment code that a person types in, and keeps the device secret in
+secure storage. Each sync request carries an access token; on `401`, the
+client gets a new token with its secret and retries the request once.
 
 **Sync.** When the device is online:
 
@@ -694,3 +731,5 @@ It added:
 - the `base` member of mutations,
 - conflict detection for `review_required` fields, and the `base` and
   `conflicts` members of changes; `fields` of a change may now be empty.
+
+Device authentication was also added to v2 before its first release.
