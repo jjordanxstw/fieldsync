@@ -147,6 +147,7 @@ Configuration comes from environment variables:
 cd mobile
 npm install
 npm start           # Expo dev server; open in Expo Go or a simulator
+npx expo run:android   # a development build with SQLCipher, which encrypts the data
 npm run lint
 npm run typecheck
 npm test
@@ -158,6 +159,11 @@ start Expo (use your computer's LAN address so a phone can reach it):
 ```bash
 EXPO_PUBLIC_SYNC_URL=http://192.168.1.10:8080 npm start
 ```
+
+The database on the device is encrypted with SQLCipher and a key kept in
+the platform keystore. Expo Go cannot load SQLCipher, so in Expo Go the app
+runs unencrypted and shows a warning; release builds refuse to run without
+encryption ([ADR 0012](docs/adr/0012-encrypt-the-device-database-with-sqlcipher.md)).
 
 With a server configured, the app first asks for an enrollment code from
 the clinic's coordinator, keeps the device secret in the platform keystore
