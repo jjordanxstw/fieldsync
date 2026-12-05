@@ -57,7 +57,7 @@ func createPatient(t testing.TB, b *builder, hlc string) json.RawMessage {
 
 func push(t testing.TB, s *store.Store, device string, mutations ...json.RawMessage) []store.PushResult {
 	t.Helper()
-	results, err := s.Push(t.Context(), device, mutations)
+	results, err := s.Push(t.Context(), storetest.Clinic, device, mutations)
 	if err != nil {
 		t.Fatalf("Push() error = %v", err)
 	}
@@ -329,7 +329,7 @@ func TestConcurrentPushesKeepTheChangeLogOrdered(t *testing.T) {
 		device := fmt.Sprintf("01a23933-6800-7000-8000-%012x", w+1)
 		writersWG.Go(func() {
 			for range pushesPerWriter {
-				if _, err := s.Push(t.Context(), device, []json.RawMessage{newCreate(device), newCreate(device)}); err != nil {
+				if _, err := s.Push(t.Context(), storetest.Clinic, device, []json.RawMessage{newCreate(device), newCreate(device)}); err != nil {
 					t.Errorf("Push() error = %v", err)
 					return
 				}
@@ -383,7 +383,7 @@ func TestConcurrentDuplicatePushesApplyOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range attempts {
 		wg.Go(func() {
-			res, err := s.Push(t.Context(), deviceA, []json.RawMessage{m})
+			res, err := s.Push(t.Context(), storetest.Clinic, deviceA, []json.RawMessage{m})
 			if err != nil {
 				t.Errorf("Push() error = %v", err)
 				return

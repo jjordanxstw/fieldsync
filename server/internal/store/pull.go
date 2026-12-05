@@ -38,15 +38,15 @@ type PullPage struct {
 	HasMore bool
 }
 
-// Pull returns up to limit changes with a sequence number greater than
-// after, in sequence order.
-func (s *Store) Pull(ctx context.Context, after int64, limit int) (PullPage, error) {
+// Pull returns up to limit of a clinic's changes with a sequence number
+// greater than after, in sequence order.
+func (s *Store) Pull(ctx context.Context, clinicID string, after int64, limit int) (PullPage, error) {
 	if after < 0 || limit < 1 {
 		return PullPage{}, fmt.Errorf("store: invalid pull range after=%d limit=%d", after, limit)
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT seq, mutation_id::text, entity, entity_id::text, op, hlc, fields, base, conflicts
-		FROM changes WHERE seq > $1 ORDER BY seq LIMIT $2`, after, limit+1)
+		FROM changes WHERE clinic_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, clinicID, after, limit+1)
 	if err != nil {
 		return PullPage{}, fmt.Errorf("read changes: %w", err)
 	}
@@ -72,7 +72,7 @@ func (s *Store) Pull(ctx context.Context, after int64, limit int) (PullPage, err
 
 	if len(page.Changes) == 0 && after > 0 {
 		var last int64
-		if err := s.pool.QueryRow(ctx, "SELECT coalesce(max(seq), 0) FROM changes").Scan(&last); err != nil {
+		if err := s.pool.QueryRow(ctx, "SELECT coalesce(max(seq), 0) FROM changes WHERE clinic_id = $1", clinicID).Scan(&last); err != nil {
 			return PullPage{}, fmt.Errorf("read change log end: %w", err)
 		}
 		if after > last {

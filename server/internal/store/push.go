@@ -14,10 +14,20 @@ import (
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 )
 
-// changeLogLock is the key of the transaction-level advisory lock that
-// serializes writers of the change log, so changes commit in sequence order
-// and a pull cursor never skips one (docs/sync-protocol.md#why-pushes-are-serialized).
-const changeLogLock int64 = 0x6669656c6473796e // "fieldsyn"
+// changeLogLockSpace is the first key of the transaction-level advisory lock
+// that serializes the writers of one clinic's change log, so its changes
+// commit in sequence order and a pull cursor never skips one
+// (docs/sync-protocol.md#why-pushes-are-serialized). The second key is a hash
+// of the clinic ID, so different clinics push in parallel.
+const changeLogLockSpace int32 = 0x6673796e // "fsyn"
+
+// pushTx is the transaction of one push, with the clinic and device it is
+// for. Every query of a push is scoped to the clinic.
+type pushTx struct {
+	pgx.Tx
+	clinic string
+	device string
+}
 
 // PushStatus is the outcome of one pushed mutation.
 type PushStatus string
@@ -38,24 +48,25 @@ type PushResult struct {
 	Error *domain.ValidationError
 }
 
-// Push validates and applies mutations from one device, in order, in a single
-// transaction. It returns one result per mutation. An error means nothing was
-// applied, and the whole batch can be retried.
-func (s *Store) Push(ctx context.Context, deviceID string, mutations []json.RawMessage) ([]PushResult, error) {
+// Push validates and applies mutations from one device of a clinic, in
+// order, in a single transaction. It returns one result per mutation. An
+// error means nothing was applied, and the whole batch can be retried.
+func (s *Store) Push(ctx context.Context, clinicID, deviceID string, mutations []json.RawMessage) ([]PushResult, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin push: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", changeLogLock); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", changeLogLockSpace, clinicID); err != nil {
 		return nil, fmt.Errorf("lock change log: %w", err)
 	}
 
+	ptx := &pushTx{Tx: tx, clinic: clinicID, device: deviceID}
 	results := make([]PushResult, len(mutations))
 	applied := make(map[string]bool, len(mutations))
 	for i, raw := range mutations {
-		res, err := pushOne(ctx, tx, deviceID, raw, applied)
+		res, err := pushOne(ctx, ptx, raw, applied)
 		if err != nil {
 			return nil, fmt.Errorf("mutation %d: %w", i, err)
 		}
@@ -68,12 +79,12 @@ func (s *Store) Push(ctx context.Context, deviceID string, mutations []json.RawM
 	return results, nil
 }
 
-func pushOne(ctx context.Context, tx pgx.Tx, deviceID string, raw json.RawMessage, applied map[string]bool) (PushResult, error) {
+func pushOne(ctx context.Context, tx *pushTx, raw json.RawMessage, applied map[string]bool) (PushResult, error) {
 	id, hasID := domain.MutationID(raw)
 	if hasID {
 		seen := applied[id]
 		if !seen {
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM mutations WHERE id = $1)", id).Scan(&seen); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM mutations WHERE clinic_id = $1 AND id = $2)", tx.clinic, id).Scan(&seen); err != nil {
 				return PushResult{}, fmt.Errorf("check mutation ID: %w", err)
 			}
 		}
@@ -94,11 +105,11 @@ func pushOne(ctx context.Context, tx pgx.Tx, deviceID string, raw json.RawMessag
 		}
 		return PushResult{}, err
 	}
-	if m.HLC.Node != deviceID {
+	if m.HLC.Node != tx.device {
 		return reject(&domain.ValidationError{Code: domain.CodeInvalidHLC, Field: "hlc", Message: "node must be the device ID"})
 	}
 
-	verr, err := apply(ctx, tx, deviceID, &m)
+	verr, err := apply(ctx, tx, &m)
 	if err != nil {
 		return PushResult{}, err
 	}
@@ -113,7 +124,7 @@ func pushOne(ctx context.Context, tx pgx.Tx, deviceID string, raw json.RawMessag
 // each field's conflict policy, records its ID and the conflicts it opened,
 // changed or closed, and appends a change if it changed anything. A non-nil
 // *domain.ValidationError means m was rejected and nothing was written.
-func apply(ctx context.Context, tx pgx.Tx, deviceID string, m *domain.Mutation) (*domain.ValidationError, error) {
+func apply(ctx context.Context, tx *pushTx, m *domain.Mutation) (*domain.ValidationError, error) {
 	state, exists, err := loadState(ctx, tx, m.Entity, m.EntityID)
 	if err != nil {
 		return nil, err
@@ -140,8 +151,8 @@ func apply(ctx context.Context, tx pgx.Tx, deviceID string, m *domain.Mutation) 
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx,
-		"INSERT INTO mutations (id, device_id, entity, entity_id, hlc) VALUES ($1, $2, $3, $4, $5)",
-		m.ID, deviceID, m.Entity.Name, m.EntityID, m.HLC.String()); err != nil {
+		"INSERT INTO mutations (clinic_id, id, device_id, entity, entity_id, hlc) VALUES ($1, $2, $3, $4, $5, $6)",
+		tx.clinic, m.ID, tx.device, m.Entity.Name, m.EntityID, m.HLC.String()); err != nil {
 		return nil, fmt.Errorf("record mutation: %w", err)
 	}
 	if err := saveConflicts(ctx, tx, m, &eff, wasOpen); err != nil {
@@ -163,8 +174,8 @@ func apply(ctx context.Context, tx pgx.Tx, deviceID string, m *domain.Mutation) 
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx,
-		"INSERT INTO changes (mutation_id, entity, entity_id, op, hlc, fields, base, conflicts) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-		m.ID, m.Entity.Name, m.EntityID, string(m.Op), m.HLC.String(), fields, base, conflicts); err != nil {
+		"INSERT INTO changes (clinic_id, mutation_id, entity, entity_id, op, hlc, fields, base, conflicts) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+		tx.clinic, m.ID, m.Entity.Name, m.EntityID, string(m.Op), m.HLC.String(), fields, base, conflicts); err != nil {
 		return nil, fmt.Errorf("append change: %w", err)
 	}
 	return nil, nil
@@ -185,14 +196,14 @@ func jsonOrNull[V any](m map[string]V) (any, error) {
 // loadState locks the record and loads what merging a write needs: field
 // clocks, item tags, the values of review_required fields and their open
 // conflicts. It reports whether the record exists.
-func loadState(ctx context.Context, tx pgx.Tx, e *domain.Entity, id string) (*domain.State, bool, error) {
+func loadState(ctx context.Context, tx *pushTx, e *domain.Entity, id string) (*domain.State, bool, error) {
 	state := domain.NewState()
 	var clocks domain.FieldClocks
 	var tags map[string]domain.ItemTags
 	var values map[string]json.RawMessage
 	err := tx.QueryRow(ctx,
-		"SELECT field_hlcs, item_tags, "+reviewValues(e)+" FROM "+pgx.Identifier{e.Table}.Sanitize()+" WHERE id = $1 FOR UPDATE",
-		id).Scan(&clocks, &tags, &values)
+		"SELECT field_hlcs, item_tags, "+reviewValues(e)+" FROM "+pgx.Identifier{e.Table}.Sanitize()+" WHERE clinic_id = $1 AND id = $2 FOR UPDATE",
+		tx.clinic, id).Scan(&clocks, &tags, &values)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return state, false, nil
 	}
@@ -212,8 +223,8 @@ func loadState(ctx context.Context, tx pgx.Tx, e *domain.Entity, id string) (*do
 	}
 
 	rows, err := tx.Query(ctx,
-		"SELECT field, candidates FROM conflicts WHERE entity = $1 AND entity_id = $2 AND resolved_by IS NULL",
-		e.Name, id)
+		"SELECT field, candidates FROM conflicts WHERE clinic_id = $1 AND entity = $2 AND entity_id = $3 AND resolved_by IS NULL",
+		tx.clinic, e.Name, id)
 	if err != nil {
 		return nil, false, fmt.Errorf("load conflicts of %s %s: %w", e.Name, id, err)
 	}
@@ -271,7 +282,7 @@ func reviewValues(e *domain.Entity) string {
 
 // saveConflicts opens, updates or closes the conflicts that eff changed.
 // wasOpen names the fields that had an open conflict before the write.
-func saveConflicts(ctx context.Context, tx pgx.Tx, m *domain.Mutation, eff *domain.Effect, wasOpen map[string]bool) error {
+func saveConflicts(ctx context.Context, tx *pushTx, m *domain.Mutation, eff *domain.Effect, wasOpen map[string]bool) error {
 	for _, f := range m.Entity.Fields {
 		candidates, changed := eff.Conflicts[f.Name]
 		if !changed {
@@ -281,16 +292,16 @@ func saveConflicts(ctx context.Context, tx pgx.Tx, m *domain.Mutation, eff *doma
 		switch {
 		case len(candidates) == 0:
 			_, err = tx.Exec(ctx, `UPDATE conflicts SET resolved_by = $1, resolved_at = now()
-				WHERE entity = $2 AND entity_id = $3 AND field = $4 AND resolved_by IS NULL`,
-				m.ID, m.Entity.Name, m.EntityID, f.Name)
+				WHERE clinic_id = $5 AND entity = $2 AND entity_id = $3 AND field = $4 AND resolved_by IS NULL`,
+				m.ID, m.Entity.Name, m.EntityID, f.Name, tx.clinic)
 		case wasOpen[f.Name]:
 			_, err = tx.Exec(ctx, `UPDATE conflicts SET candidates = $1, updated_at = now()
-				WHERE entity = $2 AND entity_id = $3 AND field = $4 AND resolved_by IS NULL`,
-				candidates, m.Entity.Name, m.EntityID, f.Name)
+				WHERE clinic_id = $5 AND entity = $2 AND entity_id = $3 AND field = $4 AND resolved_by IS NULL`,
+				candidates, m.Entity.Name, m.EntityID, f.Name, tx.clinic)
 		default:
-			_, err = tx.Exec(ctx, `INSERT INTO conflicts (entity, entity_id, field, candidates, opened_by)
-				VALUES ($1, $2, $3, $4, $5)`,
-				m.Entity.Name, m.EntityID, f.Name, candidates, m.ID)
+			_, err = tx.Exec(ctx, `INSERT INTO conflicts (clinic_id, entity, entity_id, field, candidates, opened_by)
+				VALUES ($1, $2, $3, $4, $5, $6)`,
+				tx.clinic, m.Entity.Name, m.EntityID, f.Name, candidates, m.ID)
 		}
 		if err != nil {
 			return fmt.Errorf("save conflict on %s.%s: %w", m.Entity.Name, f.Name, err)
@@ -300,7 +311,7 @@ func saveConflicts(ctx context.Context, tx pgx.Tx, m *domain.Mutation, eff *doma
 }
 
 // checkReferences rejects a create whose ref fields point to missing records.
-func checkReferences(ctx context.Context, tx pgx.Tx, m *domain.Mutation) (*domain.ValidationError, error) {
+func checkReferences(ctx context.Context, tx *pushTx, m *domain.Mutation) (*domain.ValidationError, error) {
 	for _, name := range m.FieldNames() {
 		f, _ := m.Entity.Field(name)
 		if f.Type != domain.TypeRef {
@@ -308,8 +319,8 @@ func checkReferences(ctx context.Context, tx pgx.Tx, m *domain.Mutation) (*domai
 		}
 		target, _ := domain.LookupEntity(f.Ref)
 		var found bool
-		query := "SELECT EXISTS (SELECT 1 FROM " + pgx.Identifier{target.Table}.Sanitize() + " WHERE id = $1)"
-		if err := tx.QueryRow(ctx, query, m.Fields[name]).Scan(&found); err != nil {
+		query := "SELECT EXISTS (SELECT 1 FROM " + pgx.Identifier{target.Table}.Sanitize() + " WHERE clinic_id = $1 AND id = $2)"
+		if err := tx.QueryRow(ctx, query, tx.clinic, m.Fields[name]).Scan(&found); err != nil {
 			return nil, fmt.Errorf("check reference %s: %w", name, err)
 		}
 		if !found {
@@ -321,7 +332,7 @@ func checkReferences(ctx context.Context, tx pgx.Tx, m *domain.Mutation) (*domai
 
 // writeRecord inserts the record or updates the fields that eff changed,
 // with their clocks and item tags. Column names come from the domain schema.
-func writeRecord(ctx context.Context, tx pgx.Tx, m *domain.Mutation, state *domain.State, eff *domain.Effect, exists bool) error {
+func writeRecord(ctx context.Context, tx *pushTx, m *domain.Mutation, state *domain.State, eff *domain.Effect, exists bool) error {
 	columns := make([]string, 0, len(eff.Fields))
 	args := []any{m.EntityID}
 	for _, f := range m.Entity.Fields {
@@ -354,8 +365,11 @@ func writeRecord(ctx context.Context, tx pgx.Tx, m *domain.Mutation, state *doma
 			}
 			fmt.Fprintf(&query, "%s = $%d", c, i+2)
 		}
-		query.WriteString(" WHERE id = $1")
+		args = append(args, tx.clinic)
+		fmt.Fprintf(&query, " WHERE id = $1 AND clinic_id = $%d", len(args))
 	} else {
+		args = append(args, tx.clinic)
+		columns = append(columns, "clinic_id")
 		query.WriteString("INSERT INTO " + table + " (id, " + strings.Join(columns, ", ") + ") VALUES ($1")
 		for i := 2; i <= len(args); i++ {
 			fmt.Fprintf(&query, ", $%d", i)

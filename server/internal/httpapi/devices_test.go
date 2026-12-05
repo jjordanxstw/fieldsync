@@ -16,14 +16,11 @@ import (
 
 const testCode = "7KQF-9M2X-T4BD"
 
-// enrolledServer returns a server on a real store with one clinic and an
-// enrollment code for two devices.
+// enrolledServer returns a server on a real store with an enrollment code
+// for two devices of the test clinic.
 func enrolledServer(t *testing.T) (*httptest.Server, *store.Store) {
 	t.Helper()
 	s := storetest.New(t)
-	if err := s.CreateClinic(t.Context(), testClinic, "Riverside"); err != nil {
-		t.Fatal(err)
-	}
 	code, _ := auth.NormalizeEnrollmentCode(testCode)
 	if err := s.CreateEnrollmentCode(t.Context(), testClinic, auth.Hash(code), 2, time.UnixMilli(testNow).Add(time.Hour)); err != nil {
 		t.Fatal(err)

@@ -21,6 +21,9 @@ import (
 // EnvDatabaseURL names the environment variable with the test database URL.
 const EnvDatabaseURL = "FIELDSYNC_TEST_DATABASE_URL"
 
+// Clinic is a clinic that every test store has, for tests that need one.
+const Clinic = "01a23933-6800-7000-8000-0000000000c0"
+
 // New returns a migrated store in a new, empty schema that is dropped when
 // the test ends. It skips the test if no test database is configured.
 func New(t testing.TB) *store.Store {
@@ -66,6 +69,9 @@ func NewWithPool(t testing.TB) (*store.Store, *pgxpool.Pool) {
 	t.Cleanup(s.Close)
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatalf("migrate: %v", err)
+	}
+	if err := s.CreateClinic(ctx, Clinic, "Test clinic"); err != nil {
+		t.Fatalf("create the test clinic: %v", err)
 	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

@@ -29,11 +29,13 @@ const (
 type fakeStore struct {
 	calls   int
 	device  string
+	clinic  string
 	results []store.PushResult
 	err     error
 }
 
-func (f *fakeStore) Push(_ context.Context, deviceID string, mutations []json.RawMessage) ([]store.PushResult, error) {
+func (f *fakeStore) Push(_ context.Context, clinicID, deviceID string, mutations []json.RawMessage) ([]store.PushResult, error) {
+	f.clinic = clinicID
 	f.calls++
 	f.device = deviceID
 	if f.err != nil {
@@ -50,7 +52,7 @@ func (f *fakeStore) Push(_ context.Context, deviceID string, mutations []json.Ra
 	return out, nil
 }
 
-func (f *fakeStore) Pull(context.Context, int64, int) (store.PullPage, error) {
+func (f *fakeStore) Pull(context.Context, string, int64, int) (store.PullPage, error) {
 	return store.PullPage{}, nil
 }
 
@@ -66,7 +68,8 @@ func (f *fakeStore) Credentials(context.Context, string) (store.DeviceCredential
 	return store.DeviceCredentials{}, store.ErrUnknownDevice
 }
 
-const testClinic = "01a23933-6800-7000-8000-0000000000c1"
+// testClinic is the clinic every test store has.
+const testClinic = storetest.Clinic
 
 // testSigner signs tokens with a fixed test key at the test time.
 func testSigner(t testing.TB) *auth.Signer {

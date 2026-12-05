@@ -57,7 +57,8 @@ func (a *api) handlePush(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, status, code, err.Error())
 		return
 	}
-	if id, _ := identityFrom(r.Context()); id.DeviceID != req.DeviceID {
+	id, _ := identityFrom(r.Context())
+	if id.DeviceID != req.DeviceID {
 		a.writeError(w, http.StatusForbidden, codeDeviceMismatch, "device_id must be the device the access token was issued to")
 		return
 	}
@@ -78,7 +79,7 @@ func (a *api) handlePush(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	results, err := a.sync.Push(r.Context(), req.DeviceID, req.Mutations)
+	results, err := a.sync.Push(r.Context(), id.ClinicID, req.DeviceID, req.Mutations)
 	if err != nil {
 		a.logger.Error("push failed", "device_id", req.DeviceID, "error", err)
 		a.writeError(w, http.StatusInternalServerError, codeInternal, "the push could not be applied; retry later")
