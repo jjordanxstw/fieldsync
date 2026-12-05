@@ -34,6 +34,8 @@ export interface TestStore {
   autoSyncIntervalMs?: number;
   /** No enrollment step unless a test sets one. */
   enrollment?: Enrollment;
+  /** Unset, so no encryption warning, unless a test sets it. */
+  encrypted?: boolean;
   clock: HybridLogicalClock;
   deviceId: string;
   /** Physical time seen by the clock; tests may change it. */

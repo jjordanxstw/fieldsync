@@ -42,7 +42,7 @@ describe('wrapExpoDatabase', () => {
     expect(fake.closeAsync).toHaveBeenCalled();
   });
 
-  it('runs transactions on the exclusive connection and returns their result', async () => {
+  it('runs transactions on the same connection and returns their result', async () => {
     const fake = fakeDatabase();
     const db = wrapExpoDatabase(fake as unknown as SQLiteDatabase);
 
@@ -52,7 +52,7 @@ describe('wrapExpoDatabase', () => {
     });
 
     expect(result).toBe('done');
-    expect(fake.withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(fake.execAsync.mock.calls.map(([sql]) => sql)).toEqual(['BEGIN IMMEDIATE', 'COMMIT']);
     expect(fake.runAsync).toHaveBeenCalledWith('INSERT INTO t VALUES (?)', ['a']);
   });
 
