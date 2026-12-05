@@ -11,8 +11,9 @@ changes when devices reconnect.
 > **Status:** early development. The app stores and edits patients offline
 > and syncs them through the Go server. Concurrent allergy edits become
 > conflicts that a health worker resolves on a review screen, and patient
-> tags merge from every device (Phases 1 to 3). Next up is simulation and
-> load testing ([Phase 4](#roadmap)).
+> tags merge from every device (Phases 1 to 3), and seeded simulations and
+> load tests back that up (Phase 4). Next up is production concerns
+> ([Phase 5](#roadmap)).
 
 ## Why
 
@@ -66,9 +67,11 @@ Read [docs/architecture.md](docs/architecture.md) for the full design and
       last-writer-wins (review required, add-wins sets) in [protocol
       v2](docs/sync-protocol.md), patient editing, conflict review screen and
       a review screen for rejected changes
-- [ ] **Phase 4 - Proving it works:** deterministic simulation tests (many
-      devices, random offline edits, dropped connections) that check every
-      replica converges; k6 load tests
+- [x] **Phase 4 - Proving it works:** deterministic [simulation
+      tests](docs/simulation.md) (many devices, random offline edits,
+      dropped and duplicated messages, clock skew) against the real server
+      and PostgreSQL that check every replica converges and every conflict
+      policy holds; [k6 load tests](docs/load-testing.md)
 - [ ] **Phase 5 - Production concerns:** device authentication, multi-clinic
       tenancy, encryption at rest on the device, OpenTelemetry tracing,
       deployment
@@ -80,6 +83,7 @@ server/   Go sync server (module github.com/jjordanxstw/fieldsync/server)
 mobile/   React Native app (Expo, TypeScript)
 docs/     Architecture overview, sync protocol spec and decision records
 testdata/ Test vectors shared by the Go and TypeScript test suites
+load/     k6 load test scripts
 ```
 
 ## Getting started

@@ -66,6 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Server: a seeded simulation that runs devices with skewed clocks against
   the real handlers and PostgreSQL over a lossy network, and checks
   convergence and every conflict policy invariant (`docs/simulation.md`).
+- k6 load tests (`load/sync.js`) with a smoke profile that runs in CI, and
+  example results in `docs/load-testing.md`.
 - Server: `GET /readyz`, which answers 503 when the database cannot be
   reached, for load balancers and orchestrators.
 
