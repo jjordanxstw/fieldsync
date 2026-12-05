@@ -149,5 +149,5 @@ wrong.
 |---|---|---|
 | Unit | Handlers, configuration, conflict policies, HLC; shared merge vectors; a property test that random histories merge to the same state in any causal order | `go test`, Jest |
 | Integration | Storage, push and pull against a real PostgreSQL (`FIELDSYNC_TEST_DATABASE_URL`, a fresh schema per test) | `go test`, PostgreSQL service in CI |
-| Simulation | Many simulated devices making random offline edits over a flaky network, with a fixed random seed; asserts that every replica converges to the highest-HLC value of every field | In Jest against an in-memory server; a server-backed version is planned for Phase 4 |
+| Simulation | Simulated devices with skewed clocks making random offline edits and resolutions over a network that drops and duplicates messages, with fixed seeds; asserts convergence of every replica and the database, and each policy invariant ([docs/simulation.md](simulation.md)) | `go test` against the real handlers and PostgreSQL; also in Jest against an in-memory server |
 | Load | k6 scenarios with thousands of devices syncing | *(planned)* |
