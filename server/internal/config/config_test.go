@@ -95,3 +95,28 @@ func TestFromEnvDatabaseAndDrift(t *testing.T) {
 		}
 	}
 }
+
+func TestFromEnvTokenSettings(t *testing.T) {
+	t.Setenv("FIELDSYNC_DATABASE_URL", "postgres://localhost/fieldsync")
+	t.Setenv("FIELDSYNC_TOKEN_KEY", "")
+	t.Setenv("FIELDSYNC_TOKEN_TTL", "")
+	cfg, err := FromEnv()
+	if err != nil || cfg.TokenKey != nil || cfg.TokenTTL != defaultTokenTTL {
+		t.Fatalf("defaults: %+v, %v", cfg, err)
+	}
+
+	key := "a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=" // 32 bytes of "k"
+	t.Setenv("FIELDSYNC_TOKEN_KEY", key)
+	t.Setenv("FIELDSYNC_TOKEN_TTL", "5m")
+	cfg, err = FromEnv()
+	if err != nil || len(cfg.TokenKey) != 32 || cfg.TokenTTL != 5*time.Minute {
+		t.Fatalf("overrides: %+v, %v", cfg, err)
+	}
+
+	for name, value := range map[string]string{"not base64": "%%%", "too short": "c2hvcnQ="} {
+		t.Setenv("FIELDSYNC_TOKEN_KEY", value)
+		if _, err := FromEnv(); err == nil {
+			t.Errorf("%s key accepted", name)
+		}
+	}
+}
