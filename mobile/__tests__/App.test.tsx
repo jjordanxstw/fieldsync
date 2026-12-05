@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import App from '../App';
 import { peekOutbox } from '../src/data/outbox';
+import { EnrollmentError } from '../src/sync/device-auth';
 import { SyncHttpError } from '../src/sync/transport';
 import { openTestStore, type TestStore } from '../src/testing/store';
 
@@ -161,6 +162,43 @@ describe('App', () => {
 
     expect(await screen.findByText('Synced: 0 sent, 2 received.')).toBeOnTheScreen();
     expect(sync).toHaveBeenCalled();
+  });
+
+  it('asks for an enrollment code before it syncs', async () => {
+    const sync = jest.fn().mockResolvedValue({ pushed: 0, rejected: 0, pulled: 0 });
+    let enrolled = false;
+    const enroll = jest.fn(async (code: string) => {
+      if (code !== '7KQF-9M2X-T4BD') {
+        throw new EnrollmentError('invalid_enrollment_code', 'nope');
+      }
+      enrolled = true;
+    });
+    store.sync = { sync };
+    store.enrollment = { isEnrolled: async () => enrolled, enroll };
+    await renderApp();
+
+    expect(await screen.findByText('Enroll this device')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
+
+    await fireEvent.changeText(screen.getByLabelText('Enrollment code'), 'WRONG');
+    await fireEvent.press(screen.getByRole('button', { name: 'Enroll device' }));
+    expect(await screen.findByText(/not valid, has expired or was already used/)).toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByLabelText('Enrollment code'), ' 7KQF-9M2X-T4BD ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Enroll device' }));
+
+    expect(await screen.findByText(/This device is enrolled/)).toBeOnTheScreen();
+    expect(enroll).toHaveBeenLastCalledWith('7KQF-9M2X-T4BD');
+    expect(screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
+    expect(screen.queryByText('Enroll this device')).toBeNull();
+  });
+
+  it('shows the sync button for an enrolled device', async () => {
+    store.sync = { sync: jest.fn() };
+    store.enrollment = { isEnrolled: async () => true, enroll: jest.fn() };
+    await renderApp();
+    expect(await screen.findByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
+    expect(screen.queryByText('Enroll this device')).toBeNull();
   });
 
   it('explains a failed sync', async () => {

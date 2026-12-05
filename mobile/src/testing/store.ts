@@ -4,6 +4,7 @@ import { Repository } from '../data/repository';
 import type { SqlDatabase } from '../db/database';
 import { migrate } from '../db/migrations';
 import { uuidv7 } from '../domain/ids';
+import type { Enrollment } from '../sync/device-auth';
 import type { HybridLogicalClock } from '../sync/hlc';
 import { openNodeDatabase } from './node-database';
 
@@ -31,6 +32,8 @@ export interface TestStore {
   sync: { sync(): Promise<{ pushed: number; rejected: number; pulled: number }> } | null;
   /** Automatic sync is off unless a test sets it. */
   autoSyncIntervalMs?: number;
+  /** No enrollment step unless a test sets one. */
+  enrollment?: Enrollment;
   clock: HybridLogicalClock;
   deviceId: string;
   /** Physical time seen by the clock; tests may change it. */
