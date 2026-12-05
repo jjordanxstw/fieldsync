@@ -50,6 +50,12 @@ This document describes how fieldsync is meant to work. Parts marked
   it came from; keeping one (or every item of competing sets) writes the
   resolution at once, offline. A small state switch moves between screens
   ([ADR 0009](adr/0009-switch-screens-with-state-until-routes-are-needed.md)).
+- **Device credentials**: before its first sync the app enrolls with a code
+  from the clinic's coordinator and keeps the returned device secret in the
+  platform keystore (expo-secure-store, this device only). The HTTP
+  transport sends a short-lived access token with every request and gets a
+  new one with the secret when the server answers 401
+  ([ADR 0010](adr/0010-device-authentication-with-enrollment-codes.md)).
 - **Sync client**: framework-free TypeScript behind a `SyncTransport`
   interface (HTTP in the app, an in-memory server in tests). It pushes outbox
   mutations in batches, removes acknowledged ones and moves rejected ones to
@@ -65,7 +71,10 @@ This document describes how fieldsync is meant to work. Parts marked
 
 - **HTTP API**: standard library `net/http` with method-based routing:
   `GET /healthz` (the process is up), `GET /readyz` (the database answers a
-  ping), `POST /v2/sync/push` and `GET /v2/sync/pull`. Request
+  ping), `POST /v2/devices/register`, `POST /v2/devices/token`,
+  `POST /v2/sync/push` and `GET /v2/sync/pull`. Push and pull require an
+  access token: an HMAC-signed, 15-minute token that names the device and
+  its clinic, checked without a database query. Request
   envelopes, size limits and clock drift are checked before anything is
   applied. Pull pages through the change log with opaque cursors (the
   sequence number of the last change returned).
@@ -84,6 +93,9 @@ This document describes how fieldsync is meant to work. Parts marked
   foreign keys, plus `field_hlcs` and `item_tags`; a `mutations` table
   records applied mutation IDs, and a `conflicts` table keeps every conflict,
   open or closed, with the mutations that opened and closed it.
+- **Administration**: the server binary also has admin commands to create
+  clinics and enrollment codes and to revoke devices. Enrollment codes and
+  device secrets are stored only as SHA-256 hashes.
 - **Change log**: an append-only `changes` table with an increasing sequence
   number. Clients ask for "everything after cursor N".
 

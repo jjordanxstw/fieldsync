@@ -68,6 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   convergence and every conflict policy invariant (`docs/simulation.md`).
 - k6 load tests (`load/sync.js`) with a smoke profile that runs in CI, and
   example results in `docs/load-testing.md`.
+- Device authentication: admin commands create clinics and enrollment
+  codes and revoke devices; devices register with a code, keep a device
+  secret and use 15-minute HMAC-signed access tokens, which push and pull
+  require (ADR 0010). The app asks for the enrollment code and keeps the
+  secret in expo-secure-store.
 - Server: `GET /readyz`, which answers 503 when the database cannot be
   reached, for load balancers and orchestrators.
 

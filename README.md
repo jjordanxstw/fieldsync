@@ -102,10 +102,22 @@ load/     k6 load test scripts
 cd server
 make test   # go test -race ./...
 make lint   # golangci-lint run ./...
-FIELDSYNC_DATABASE_URL="postgres://..." make run   # listens on :8080
+export FIELDSYNC_DATABASE_URL="postgres://..."
+export FIELDSYNC_TOKEN_KEY="$(openssl rand -base64 32)"   # signs access tokens; never commit it
+make run   # listens on :8080
 
 curl http://localhost:8080/healthz   # the process is up
 curl http://localhost:8080/readyz    # the database is reachable (503 if not)
+```
+
+Devices must enroll before they sync. Create a clinic and an enrollment
+code with the admin commands of the same binary, and type the code into the
+app ([ADR 0010](docs/adr/0010-device-authentication-with-enrollment-codes.md)):
+
+```bash
+go run ./cmd/fieldsync-server clinic create --name "Riverside mobile unit"   # prints the clinic ID
+go run ./cmd/fieldsync-server enrollment create --clinic <clinic-id> --uses 5 --ttl 24h   # prints a code such as 7KQF-9M2X-T4BD
+go run ./cmd/fieldsync-server device revoke <device-id>   # a lost tablet gets no new tokens
 ```
 
 Integration tests run against a real PostgreSQL and are skipped unless
@@ -126,6 +138,8 @@ Configuration comes from environment variables:
 | `FIELDSYNC_SHUTDOWN_TIMEOUT` | `10s` | Maximum time allowed for graceful shutdown |
 | `FIELDSYNC_DATABASE_URL` | *(required)* | PostgreSQL connection string; migrations run at startup |
 | `FIELDSYNC_MAX_CLOCK_DRIFT` | `5m` | How far ahead of the server's clock a pushed HLC may be |
+| `FIELDSYNC_TOKEN_KEY` | *(required to serve)* | Base64 key of at least 32 bytes that signs device access tokens |
+| `FIELDSYNC_TOKEN_TTL` | `15m` | How long an access token is valid |
 
 ### Mobile
 
@@ -145,7 +159,9 @@ start Expo (use your computer's LAN address so a phone can reach it):
 EXPO_PUBLIC_SYNC_URL=http://192.168.1.10:8080 npm start
 ```
 
-With a server configured, the app syncs every minute while it is open and
+With a server configured, the app first asks for an enrollment code from
+the clinic's coordinator, keeps the device secret in the platform keystore
+(expo-secure-store), and then syncs every minute while it is open and
 whenever it returns to the foreground; "Sync now" syncs at once.
 
 ## Contributing
