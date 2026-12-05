@@ -62,6 +62,8 @@ jobs:
     env:
       # Integration tests run against this database and skip without it.
       FIELDSYNC_TEST_DATABASE_URL: postgres://fieldsync:fieldsync@localhost:5432/fieldsync_test?sslmode=disable
+      # More simulation seeds than the local default (docs/simulation.md).
+      FIELDSYNC_SIM_RUNS: "20"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

@@ -63,6 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again or discarded.
 - App: automatic sync every minute while the app is in the foreground, and
   when it returns to the foreground.
+- Server: a seeded simulation that runs devices with skewed clocks against
+  the real handlers and PostgreSQL over a lossy network, and checks
+  convergence and every conflict policy invariant (`docs/simulation.md`).
 - Server: `GET /readyz`, which answers 503 when the database cannot be
   reached, for load balancers and orchestrators.
 
