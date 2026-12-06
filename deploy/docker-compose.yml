@@ -1,0 +1,51 @@
+# The fieldsync server with PostgreSQL and Jaeger on one host, for local use
+# or a small single-host deployment. See docs/deployment.md.
+#
+#   cp deploy/.env.example deploy/.env   # then fill it in
+#   docker compose -f deploy/docker-compose.yml up -d --build
+name: fieldsync
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fieldsync
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: fieldsync
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fieldsync -d fieldsync"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Not published: only the server reaches the database.
+
+  server:
+    build:
+      context: ../server
+    image: fieldsync-server:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FIELDSYNC_DATABASE_URL: postgres://fieldsync:${POSTGRES_PASSWORD}@postgres:5432/fieldsync?sslmode=disable
+      FIELDSYNC_TOKEN_KEY: ${FIELDSYNC_TOKEN_KEY:?set FIELDSYNC_TOKEN_KEY in deploy/.env, e.g. openssl rand -base64 32}
+      FIELDSYNC_OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    ports:
+      # Published on every interface, so phones on the same network can sync.
+      - "${FIELDSYNC_PORT:-8080}:8080"
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    restart: unless-stopped
+    ports:
+      # The Jaeger UI has no login, so it is published on localhost only.
+      # OTLP (4317, 4318) is reachable only inside the compose network.
+      - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
+
+volumes:
+  postgres-data:

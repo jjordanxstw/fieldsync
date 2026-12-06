@@ -7,12 +7,14 @@ on:
       - "server/**"
       - "testdata/**"
       - "load/**"
+      - "deploy/**"
       - ".github/workflows/server.yml"
   pull_request:
     paths:
       - "server/**"
       - "testdata/**"
       - "load/**"
+      - "deploy/**"
       - ".github/workflows/server.yml"
   workflow_dispatch:
 
@@ -131,6 +133,53 @@ jobs:
       - name: Show the server log
         if: failure()
         run: cat "$RUNNER_TEMP/server.log"
+
+  deploy-smoke:
+    name: Deployment smoke test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    env:
+      COMPOSE: docker compose -f deploy/docker-compose.yml
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write throwaway secrets
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "FIELDSYNC_TOKEN_KEY=$(openssl rand -base64 32)"
+          } > deploy/.env
+      - name: Start the stack
+        run: |
+          $COMPOSE up -d --build
+          for _ in $(seq 1 60); do
+            curl -sf http://localhost:8080/readyz && exit 0
+            sleep 2
+          done
+          echo "the server did not become ready"
+          exit 1
+      - name: Enroll and run the k6 smoke profile
+        run: |
+          clinic="$($COMPOSE run --rm -T server clinic create --name CI)"
+          code="$($COMPOSE run --rm -T server enrollment create --clinic "$clinic" --uses 20)"
+          docker run --rm --network fieldsync_default -v "$PWD/load:/load:ro" \
+            -e BASE_URL=http://server:8080 -e PROFILE=smoke -e ENROLLMENT_CODE="$code" \
+            grafana/k6:2.4.0 run --quiet /load/sync.js
+      - name: Check that traces reached Jaeger
+        run: |
+          for _ in $(seq 1 15); do
+            curl -sf http://localhost:16686/api/v3/services | grep -q fieldsync-server && exit 0
+            sleep 2
+          done
+          echo "Jaeger has no fieldsync-server traces"
+          exit 1
+      - name: Show the logs
+        if: failure()
+        run: $COMPOSE logs
+      - name: Stop the stack
+        if: always()
+        run: $COMPOSE down -v
 
   build:
     name: Build

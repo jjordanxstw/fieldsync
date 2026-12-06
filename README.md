@@ -8,12 +8,13 @@ Offline-first data collection for mobile health clinics. A React Native app
 that keeps working with no signal, and a Go sync server that merges everyone's
 changes when devices reconnect.
 
-> **Status:** early development. The app stores and edits patients offline
-> and syncs them through the Go server. Concurrent allergy edits become
-> conflicts that a health worker resolves on a review screen, and patient
-> tags merge from every device (Phases 1 to 3), and seeded simulations and
-> load tests back that up (Phase 4). Next up is production concerns
-> ([Phase 5](#roadmap)).
+> **Status:** all five roadmap phases are done. The app stores and edits
+> patients offline, encrypted, and syncs them through the Go server.
+> Concurrent allergy edits become conflicts that a health worker resolves on
+> a review screen, and patient tags merge from every device. Seeded
+> simulations and load tests back that up, and devices enroll per clinic
+> with short-lived tokens. It is still a portfolio project: see
+> [docs/deployment.md](docs/deployment.md) before any real use.
 
 ## Why
 
@@ -72,9 +73,11 @@ Read [docs/architecture.md](docs/architecture.md) for the full design and
       dropped and duplicated messages, clock skew) against the real server
       and PostgreSQL that check every replica converges and every conflict
       policy holds; [k6 load tests](docs/load-testing.md)
-- [ ] **Phase 5 - Production concerns:** device authentication, multi-clinic
-      tenancy, encryption at rest on the device, OpenTelemetry tracing,
-      deployment
+- [x] **Phase 5 - Production concerns:** device authentication with
+      enrollment codes and short-lived tokens, multi-clinic tenancy,
+      SQLCipher encryption on the device, OpenTelemetry tracing, and a
+      [Docker Compose deployment](docs/deployment.md) tested in CI (ADRs
+      0010 to 0014)
 
 ## Repository layout
 
@@ -84,6 +87,7 @@ mobile/   React Native app (Expo, TypeScript)
 docs/     Architecture overview, sync protocol spec and decision records
 testdata/ Test vectors shared by the Go and TypeScript test suites
 load/     k6 load test scripts
+deploy/   Docker Compose stack: server, PostgreSQL and Jaeger
 ```
 
 ## Getting started
@@ -119,6 +123,9 @@ go run ./cmd/fieldsync-server clinic create --name "Riverside mobile unit"   # p
 go run ./cmd/fieldsync-server enrollment create --clinic <clinic-id> --uses 5 --ttl 24h   # prints a code such as 7KQF-9M2X-T4BD
 go run ./cmd/fieldsync-server device revoke <device-id>   # a lost tablet gets no new tokens
 ```
+
+To run the server with PostgreSQL and Jaeger in containers instead, see
+[docs/deployment.md](docs/deployment.md).
 
 Integration tests run against a real PostgreSQL and are skipped unless
 `FIELDSYNC_TEST_DATABASE_URL` is set. Each test creates and drops its own
