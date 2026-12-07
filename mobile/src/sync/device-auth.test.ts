@@ -83,6 +83,7 @@ describe('DeviceAuth', () => {
         'invalid_enrollment_code',
       ],
       [reply(409, { error: { code: 'device_exists', message: 'x' } }), 'device_exists'],
+      [reply(429, { error: { code: 'rate_limited', message: 'x' } }), 'rate_limited'],
       [reply(500, 'oops'), 'server_error'],
       [reply(201, { access_token: 't', expires_in: 900 }), 'server_error'],
       [undefined, 'unreachable'],
