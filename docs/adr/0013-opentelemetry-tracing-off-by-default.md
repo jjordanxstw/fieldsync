@@ -1,6 +1,6 @@
 # 13. OpenTelemetry tracing, off by default
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 
 ## Context

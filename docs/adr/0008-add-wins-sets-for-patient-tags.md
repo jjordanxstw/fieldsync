@@ -1,6 +1,6 @@
 # 8. Add-wins sets for patient tags
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 
 ## Context

@@ -1,6 +1,6 @@
 # 9. Switch screens with state until routes are needed
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 
 ## Context
