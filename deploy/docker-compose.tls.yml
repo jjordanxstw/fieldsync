@@ -1,0 +1,43 @@
+# Puts Caddy in front of the server for HTTPS. Use it on top of
+# docker-compose.yml (Docker Compose 2.24 or newer):
+#
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tls.yml up -d --build
+#
+# Caddy gets and renews a certificate for FIELDSYNC_DOMAIN. The server's own
+# port is then published on localhost only, and the server believes the
+# client address that Caddy forwards. See docs/deployment.md#https.
+services:
+  server:
+    environment:
+      # Only addresses on this compose network may set X-Forwarded-For.
+      FIELDSYNC_TRUSTED_PROXIES: ${FIELDSYNC_SUBNET:-172.30.240.0/24}
+    ports: !override
+      - "127.0.0.1:${FIELDSYNC_PORT:-8080}:8080"
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      FIELDSYNC_DOMAIN: ${FIELDSYNC_DOMAIN:?set FIELDSYNC_DOMAIN in deploy/.env to the domain that points at this host}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the ACME account; keep them across restarts to stay
+      # within Let's Encrypt's rate limits.
+      - caddy-data:/data
+      - caddy-config:/config
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${FIELDSYNC_SUBNET:-172.30.240.0/24}
+
+volumes:
+  caddy-data:
+  caddy-config:

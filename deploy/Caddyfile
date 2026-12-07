@@ -1,0 +1,12 @@
+# HTTPS in front of the fieldsync server (docs/deployment.md#https).
+#
+# FIELDSYNC_DOMAIN must resolve to this host, with ports 80 and 443 open:
+# Caddy then gets a certificate from Let's Encrypt and renews it. With
+# "localhost", Caddy signs one with its own local authority instead, which
+# is enough to try the setup and is what CI does.
+{$FIELDSYNC_DOMAIN} {
+	# Caddy replaces any X-Forwarded-For header sent by the client with the
+	# client's address, so the server can rate-limit by it.
+	reverse_proxy server:8080
+	header Strict-Transport-Security "max-age=31536000"
+}
