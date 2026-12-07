@@ -52,6 +52,9 @@ describe('enrollment messages', () => {
     expect(describeEnrollmentError(new EnrollmentError('device_exists', 'x'))).toMatch(
       /already enrolled/,
     );
+    expect(describeEnrollmentError(new EnrollmentError('rate_limited', 'x'))).toMatch(
+      /Wait a minute/,
+    );
     expect(describeEnrollmentError(new EnrollmentError('unreachable', 'x'))).toMatch(
       /when you are online/,
     );

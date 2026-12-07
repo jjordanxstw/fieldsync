@@ -13,7 +13,7 @@ export interface SecretStore {
 
 /** Why enrollment failed. */
 export type EnrollmentErrorCode =
-  'invalid_enrollment_code' | 'device_exists' | 'unreachable' | 'server_error';
+  'invalid_enrollment_code' | 'device_exists' | 'rate_limited' | 'unreachable' | 'server_error';
 
 export class EnrollmentError extends Error {
   readonly code: EnrollmentErrorCode;
@@ -101,7 +101,11 @@ export class DeviceAuth implements TokenSource, Enrollment {
     const body = await readJson(response);
     if (response.status !== 201) {
       const errorCode = (body as { error?: { code?: string } }).error?.code;
-      if (errorCode === 'invalid_enrollment_code' || errorCode === 'device_exists') {
+      if (
+        errorCode === 'invalid_enrollment_code' ||
+        errorCode === 'device_exists' ||
+        errorCode === 'rate_limited'
+      ) {
         throw new EnrollmentError(errorCode, `enrollment failed: ${errorCode}`);
       }
       throw new EnrollmentError('server_error', `enrollment failed with status ${response.status}`);

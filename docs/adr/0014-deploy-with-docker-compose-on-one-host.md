@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-05
+- Amended by [ADR 0015](0015-https-proxy-and-rate-limits.md): the stack includes an optional Caddy proxy for HTTPS
 
 ## Context
 

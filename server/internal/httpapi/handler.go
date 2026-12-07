@@ -4,14 +4,19 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/jjordanxstw/fieldsync/server/internal/auth"
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
+	"github.com/jjordanxstw/fieldsync/server/internal/ratelimit"
 	"github.com/jjordanxstw/fieldsync/server/internal/store"
 )
 
@@ -34,12 +39,30 @@ type Store interface {
 	DeviceStore
 }
 
+// Option configures the handler returned by NewHandler.
+type Option func(*api)
+
+// WithAuthRateLimit limits POST /v2/devices/register and
+// POST /v2/devices/token, together, per client address. Requests over the
+// limit get 429 rate_limited with a Retry-After header. trusted lists the
+// reverse proxies whose X-Forwarded-For header gives the client address
+// (see ratelimit.ClientAddr).
+func WithAuthRateLimit(limiter *ratelimit.Limiter, trusted []netip.Prefix) Option {
+	return func(a *api) {
+		a.authLimiter = limiter
+		a.trustedProxies = trusted
+	}
+}
+
 // NewHandler returns the root HTTP handler with every route registered.
 // clock is the server's HLC; it must have a drift bound, which limits how far
 // ahead pushed timestamps may be. tokens signs and checks device access
 // tokens; the sync endpoints require one.
-func NewHandler(logger *slog.Logger, s Store, clock *hlc.Clock, tokens *auth.Signer) http.Handler {
+func NewHandler(logger *slog.Logger, s Store, clock *hlc.Clock, tokens *auth.Signer, options ...Option) http.Handler {
 	api := &api{logger: logger, sync: s, devices: s, clock: clock, tokens: tokens}
+	for _, option := range options {
+		option(api)
+	}
 	mux := http.NewServeMux()
 	// Health checks run every few seconds and are not traced.
 	mux.HandleFunc("GET /healthz", api.handleHealth)
@@ -47,19 +70,41 @@ func NewHandler(logger *slog.Logger, s Store, clock *hlc.Clock, tokens *auth.Sig
 	traced := func(pattern string, h http.HandlerFunc) {
 		mux.Handle(pattern, otelhttp.NewHandler(h, pattern))
 	}
-	traced("POST /v2/devices/register", api.handleRegister)
-	traced("POST /v2/devices/token", api.handleToken)
+	traced("POST /v2/devices/register", api.limitAuth(api.handleRegister))
+	traced("POST /v2/devices/token", api.limitAuth(api.handleToken))
 	traced("POST /v2/sync/push", api.requireDevice(api.handlePush))
 	traced("GET /v2/sync/pull", api.requireDevice(api.handlePull))
 	return mux
 }
 
 type api struct {
-	logger  *slog.Logger
-	sync    SyncStore
-	devices DeviceStore
-	clock   *hlc.Clock
-	tokens  *auth.Signer
+	logger         *slog.Logger
+	sync           SyncStore
+	devices        DeviceStore
+	clock          *hlc.Clock
+	tokens         *auth.Signer
+	authLimiter    *ratelimit.Limiter
+	trustedProxies []netip.Prefix
+}
+
+// limitAuth applies the enrollment and token rate limit, if there is one.
+func (a *api) limitAuth(next http.HandlerFunc) http.HandlerFunc {
+	if a.authLimiter == nil {
+		return next
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		client := ratelimit.ClientAddr(r, a.trustedProxies)
+		allowed, wait := a.authLimiter.Allow(client)
+		if !allowed {
+			seconds := max(1, int(math.Ceil(wait.Seconds())))
+			a.logger.Warn("rate limited", "client", client, "path", r.URL.Path)
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+			a.writeError(w, http.StatusTooManyRequests, codeRateLimited,
+				fmt.Sprintf("too many enrollment or token requests from this address; retry in %d s", seconds))
+			return
+		}
+		next(w, r)
+	}
 }
 
 type healthResponse struct {
@@ -107,6 +152,7 @@ const (
 	codeClockDrift           = "clock_drift"
 	codeInternal             = "internal"
 	codeUnavailable          = "unavailable"
+	codeRateLimited          = "rate_limited"
 )
 
 type errorBody struct {

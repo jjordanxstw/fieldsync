@@ -5,8 +5,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -28,6 +30,12 @@ type Config struct {
 	TokenTTL time.Duration
 	// TracingEnabled turns on OpenTelemetry tracing over OTLP/HTTP.
 	TracingEnabled bool
+	// AuthRatePerMinute limits enrollment and token requests per client
+	// address and minute; 0 turns the limit off.
+	AuthRatePerMinute int
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For header
+	// gives the client address.
+	TrustedProxies []netip.Prefix
 }
 
 // MinTokenKeyLen is the minimum length of the decoded token key, in bytes.
@@ -41,6 +49,7 @@ const (
 	defaultShutdownTimeout = 10 * time.Second
 	defaultMaxClockDrift   = 5 * time.Minute
 	defaultTokenTTL        = 15 * time.Minute
+	defaultAuthRate        = 60
 )
 
 // FromEnv reads configuration from environment variables and applies defaults
@@ -55,13 +64,19 @@ const (
 //   - FIELDSYNC_TOKEN_TTL: Go duration (default "15m")
 //   - FIELDSYNC_OTEL_ENABLED: "true" to export traces over OTLP/HTTP
 //     (default "false"); the standard OTEL_* variables configure the exporter
+//   - FIELDSYNC_AUTH_RATE: enrollment and token requests allowed per client
+//     address and minute (default 60; 0 turns the limit off)
+//   - FIELDSYNC_TRUSTED_PROXIES: comma-separated addresses or CIDR prefixes
+//     of reverse proxies whose X-Forwarded-For header is believed (default
+//     none)
 func FromEnv() (Config, error) {
 	cfg := Config{
-		Addr:            defaultAddr,
-		ShutdownTimeout: defaultShutdownTimeout,
-		DatabaseURL:     os.Getenv("FIELDSYNC_DATABASE_URL"),
-		MaxClockDrift:   defaultMaxClockDrift,
-		TokenTTL:        defaultTokenTTL,
+		Addr:              defaultAddr,
+		ShutdownTimeout:   defaultShutdownTimeout,
+		DatabaseURL:       os.Getenv("FIELDSYNC_DATABASE_URL"),
+		MaxClockDrift:     defaultMaxClockDrift,
+		TokenTTL:          defaultTokenTTL,
+		AuthRatePerMinute: defaultAuthRate,
 	}
 
 	if v := os.Getenv("FIELDSYNC_ADDR"); v != "" {
@@ -85,6 +100,16 @@ func FromEnv() (Config, error) {
 		if cfg.TracingEnabled, err = strconv.ParseBool(v); err != nil {
 			return Config{}, fmt.Errorf("FIELDSYNC_OTEL_ENABLED must be true or false, got %q", v)
 		}
+	}
+	if v := os.Getenv("FIELDSYNC_AUTH_RATE"); v != "" {
+		rate, err := strconv.Atoi(v)
+		if err != nil || rate < 0 {
+			return Config{}, fmt.Errorf("FIELDSYNC_AUTH_RATE must be a whole number of requests per minute, 0 or more, got %q", v)
+		}
+		cfg.AuthRatePerMinute = rate
+	}
+	if cfg.TrustedProxies, err = prefixes("FIELDSYNC_TRUSTED_PROXIES"); err != nil {
+		return Config{}, err
 	}
 	if v := os.Getenv("FIELDSYNC_TOKEN_KEY"); v != "" {
 		key, err := base64.StdEncoding.DecodeString(v)
@@ -114,4 +139,26 @@ func positiveDuration(name string, def time.Duration) (time.Duration, error) {
 		return 0, fmt.Errorf("%s must be positive, got %s", name, d)
 	}
 	return d, nil
+}
+
+// prefixes reads comma-separated IP addresses and CIDR prefixes from the
+// environment. A bare address stands for itself (/32 or /128).
+func prefixes(name string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, item := range strings.Split(os.Getenv(name), ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if prefix, err := netip.ParsePrefix(item); err == nil {
+			out = append(out, prefix.Masked())
+			continue
+		}
+		addr, err := netip.ParseAddr(item)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %q is not an IP address or CIDR prefix", name, item)
+		}
+		out = append(out, netip.PrefixFrom(addr.Unmap(), addr.Unmap().BitLen()))
+	}
+	return out, nil
 }

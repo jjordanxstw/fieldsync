@@ -124,7 +124,8 @@ go run ./cmd/fieldsync-server enrollment create --clinic <clinic-id> --uses 5 --
 go run ./cmd/fieldsync-server device revoke <device-id>   # a lost tablet gets no new tokens
 ```
 
-To run the server with PostgreSQL and Jaeger in containers instead, see
+To run the server with PostgreSQL and Jaeger in containers instead, and
+behind HTTPS on a host with a domain, see
 [docs/deployment.md](docs/deployment.md).
 
 Integration tests run against a real PostgreSQL and are skipped unless
@@ -149,6 +150,8 @@ Configuration comes from environment variables:
 | `FIELDSYNC_TOKEN_TTL` | `15m` | How long an access token is valid |
 | `FIELDSYNC_OTEL_ENABLED` | `false` | Export OpenTelemetry traces over OTLP/HTTP ([ADR 0013](docs/adr/0013-opentelemetry-tracing-off-by-default.md)) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | Where traces go, when tracing is on (standard OpenTelemetry variable) |
+| `FIELDSYNC_AUTH_RATE` | `60` | Enrollment and token requests allowed per client address and minute; `0` turns the limit off ([ADR 0015](docs/adr/0015-https-proxy-and-rate-limits.md)) |
+| `FIELDSYNC_TRUSTED_PROXIES` | *(none)* | Comma-separated addresses or CIDR prefixes of reverse proxies whose `X-Forwarded-For` header gives the client address |
 
 ### Mobile
 
