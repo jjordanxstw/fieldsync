@@ -96,6 +96,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`FIELDSYNC_AUTH_RATE`, `429 rate_limited` with `Retry-After`), with
   `X-Forwarded-For` believed only from `FIELDSYNC_TRUSTED_PROXIES`; the app
   explains a rate-limited enrollment (ADR 0015).
+- `load/first-sync.js`, a k6 test of first syncs and sync cycles over slow
+  links emulated with toxiproxy, with results for 3G and 2G in
+  `docs/load-testing.md`.
+- Response compression (gzip or zstd) in the Caddy proxy of the TLS
+  deployment: on an emulated 2G link a new device's first sync of 2,000
+  patients takes 7.5 seconds instead of 28.8
+  ([ADR 0016](docs/adr/0016-compress-responses-at-the-proxy.md)).
 
 ### Removed
 
