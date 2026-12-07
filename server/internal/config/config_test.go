@@ -1,6 +1,8 @@
 package config
 
 import (
+	"net/netip"
+	"slices"
 	"testing"
 	"time"
 )
@@ -133,5 +135,52 @@ func TestFromEnvTracingSetting(t *testing.T) {
 	t.Setenv("FIELDSYNC_OTEL_ENABLED", "yes please")
 	if _, err := FromEnv(); err == nil {
 		t.Error("an invalid FIELDSYNC_OTEL_ENABLED was accepted")
+	}
+}
+
+func TestFromEnvAuthRate(t *testing.T) {
+	t.Setenv("FIELDSYNC_DATABASE_URL", "postgres://localhost/fieldsync")
+	for value, want := range map[string]int{"": defaultAuthRate, "0": 0, "120": 120} {
+		t.Setenv("FIELDSYNC_AUTH_RATE", value)
+		cfg, err := FromEnv()
+		if err != nil || cfg.AuthRatePerMinute != want {
+			t.Errorf("FIELDSYNC_AUTH_RATE=%q: %d, %v; want %d", value, cfg.AuthRatePerMinute, err, want)
+		}
+	}
+	for _, value := range []string{"-1", "ten", "1.5"} {
+		t.Setenv("FIELDSYNC_AUTH_RATE", value)
+		if _, err := FromEnv(); err == nil {
+			t.Errorf("FIELDSYNC_AUTH_RATE=%q was accepted", value)
+		}
+	}
+}
+
+func TestFromEnvTrustedProxies(t *testing.T) {
+	t.Setenv("FIELDSYNC_DATABASE_URL", "postgres://localhost/fieldsync")
+	t.Setenv("FIELDSYNC_TRUSTED_PROXIES", "")
+	cfg, err := FromEnv()
+	if err != nil || cfg.TrustedProxies != nil {
+		t.Fatalf("default: %v, %v", cfg.TrustedProxies, err)
+	}
+
+	t.Setenv("FIELDSYNC_TRUSTED_PROXIES", " 172.30.240.0/24, 10.1.2.3 ,fd00::/8,,::ffff:192.0.2.1,10.9.9.9/16")
+	cfg, err = FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.Prefix{
+		netip.MustParsePrefix("172.30.240.0/24"),
+		netip.MustParsePrefix("10.1.2.3/32"),
+		netip.MustParsePrefix("fd00::/8"),
+		netip.MustParsePrefix("192.0.2.1/32"),
+		netip.MustParsePrefix("10.9.0.0/16"),
+	}
+	if !slices.Equal(cfg.TrustedProxies, want) {
+		t.Errorf("TrustedProxies = %v, want %v", cfg.TrustedProxies, want)
+	}
+
+	t.Setenv("FIELDSYNC_TRUSTED_PROXIES", "10.0.0.0/8,proxy.local")
+	if _, err := FromEnv(); err == nil {
+		t.Error("a host name was accepted as a trusted proxy")
 	}
 }
