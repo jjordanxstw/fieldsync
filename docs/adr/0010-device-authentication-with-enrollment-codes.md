@@ -1,6 +1,6 @@
 # 10. Device authentication with enrollment codes and short-lived tokens
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 
 ## Context

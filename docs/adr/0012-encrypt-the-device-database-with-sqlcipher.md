@@ -1,6 +1,6 @@
 # 12. Encrypt the device database with SQLCipher
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 
 ## Context

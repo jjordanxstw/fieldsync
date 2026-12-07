@@ -1,6 +1,6 @@
 # 14. Deploy with Docker Compose on one host
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 
 ## Context

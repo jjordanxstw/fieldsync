@@ -1,6 +1,6 @@
 # 7. Detect concurrent edits with base clocks
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 
 ## Context
