@@ -17,6 +17,7 @@ import (
 	"github.com/jjordanxstw/fieldsync/server/internal/config"
 	"github.com/jjordanxstw/fieldsync/server/internal/hlc"
 	"github.com/jjordanxstw/fieldsync/server/internal/httpapi"
+	"github.com/jjordanxstw/fieldsync/server/internal/ratelimit"
 	"github.com/jjordanxstw/fieldsync/server/internal/store"
 	"github.com/jjordanxstw/fieldsync/server/internal/telemetry"
 )
@@ -95,7 +96,7 @@ func run(logger *slog.Logger, args []string) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.NewHandler(logger, db, clock, tokens),
+		Handler:           httpapi.NewHandler(logger, db, clock, tokens, handlerOptions(cfg)...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -121,4 +122,13 @@ func run(logger *slog.Logger, args []string) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// handlerOptions turns the configuration into options for the HTTP handler.
+func handlerOptions(cfg config.Config) []httpapi.Option {
+	if cfg.AuthRatePerMinute == 0 {
+		return nil
+	}
+	limiter := ratelimit.New(cfg.AuthRatePerMinute, nil)
+	return []httpapi.Option{httpapi.WithAuthRateLimit(limiter, cfg.TrustedProxies)}
 }
