@@ -40,6 +40,8 @@ export function describeEnrollmentError(error: unknown): string {
         return 'That code is not valid, has expired or was already used. Check it with your coordinator.';
       case 'device_exists':
         return 'This device is already enrolled. Ask your coordinator to reset it.';
+      case 'rate_limited':
+        return 'Too many enrollment attempts from this network. Wait a minute, then try again.';
       case 'unreachable':
         return 'Could not reach the server. Try again when you are online.';
     }
