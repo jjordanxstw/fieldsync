@@ -89,6 +89,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks the traces (ADR 0014).
 - Server: `GET /readyz`, which answers 503 when the database cannot be
   reached, for load balancers and orchestrators.
+- Deployment: `deploy/docker-compose.tls.yml` puts Caddy in front of the
+  server for HTTPS with an automatic certificate, publishes the server's
+  port on localhost only, and is tested in CI (ADR 0015).
+- Server: enrollment and token requests are rate-limited per client address
+  (`FIELDSYNC_AUTH_RATE`, `429 rate_limited` with `Retry-After`), with
+  `X-Forwarded-For` believed only from `FIELDSYNC_TRUSTED_PROXIES`; the app
+  explains a rate-limited enrollment (ADR 0015).
 
 ### Removed
 

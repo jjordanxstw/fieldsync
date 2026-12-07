@@ -587,6 +587,7 @@ Requests that fail as a whole return an error status and this body:
 | 413 | `payload_too_large` | The body is larger than 1 MiB |
 | 415 | `unsupported_media_type` | `Content-Type` is not `application/json` |
 | 422 | `clock_drift` | An HLC in the batch is too far ahead of the server's clock |
+| 429 | `rate_limited` | Registration and token: too many requests from this client address; `Retry-After` gives the seconds to wait |
 | 500 | `internal` | Unexpected server error; retry later |
 
 Mutation-level error codes, returned inside `results`:
