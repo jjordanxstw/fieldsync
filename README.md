@@ -16,6 +16,13 @@ changes when devices reconnect.
 > with short-lived tokens. It is still a portfolio project: see
 > [docs/deployment.md](docs/deployment.md) before any real use.
 
+![Three screens of the app: registering a patient, the patient list with an allergy conflict flagged, and the review screen with both values](docs/images/app.png)
+
+Registering a patient offline; the list after another tablet changed the
+same patient's allergies; and the review screen, where a health worker keeps
+one value or every item. Taken on an Android emulator syncing with the
+[Docker Compose stack](docs/deployment.md); all data is synthetic.
+
 ## Why
 
 Mobile health units visit villages where the network is slow or missing.
@@ -79,6 +86,24 @@ Read [docs/architecture.md](docs/architecture.md) for the full design and
       [Docker Compose deployment](docs/deployment.md) tested in CI (ADRs
       0010 to 0014)
 
+## How well it works
+
+- **Every replica converges, under bad networks.** Seeded
+  [simulation tests](docs/simulation.md) run two clinics with three
+  devices each against the real server and PostgreSQL, with clocks up to
+  four minutes apart, 15% of requests and 15% of responses lost and 10% of
+  pushes delivered twice. After every run, each device, a fresh observer
+  and the database hold the same data, every last-writer-wins field holds
+  the newest accepted write, and no allergy edit is lost without review.
+  CI runs 20 seeds on every change.
+- **Throughput.** On a laptop, with everything in Docker on 4 CPUs, the
+  server handled 190 sync cycles and 761 mutations a second for 50
+  simultaneous devices, with a median cycle of 107 ms and no failed
+  requests ([load tests](docs/load-testing.md)).
+- **Slow links.** A first sync of a 2,000-patient clinic takes 7.5 s over
+  2G (EDGE) with compressed responses, instead of 28.8 s, and a routine
+  sync cycle 1.4 s ([slow networks](docs/load-testing.md#slow-networks)).
+
 ## Repository layout
 
 ```text
@@ -133,7 +158,9 @@ Integration tests run against a real PostgreSQL and are skipped unless
 schema:
 
 ```bash
-docker run -d --name fieldsync-pg -p 5432:5432   -e POSTGRES_USER=fieldsync -e POSTGRES_PASSWORD=fieldsync   -e POSTGRES_DB=fieldsync_test postgres:17
+docker run -d --name fieldsync-pg -p 5432:5432 \
+  -e POSTGRES_USER=fieldsync -e POSTGRES_PASSWORD=fieldsync \
+  -e POSTGRES_DB=fieldsync_test postgres:17
 export FIELDSYNC_TEST_DATABASE_URL="postgres://fieldsync:fieldsync@localhost:5432/fieldsync_test?sslmode=disable"
 make test
 ```
