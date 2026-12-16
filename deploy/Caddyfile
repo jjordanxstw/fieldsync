@@ -9,4 +9,9 @@
 	# client's address, so the server can rate-limit by it.
 	reverse_proxy server:8080
 	header Strict-Transport-Security "max-age=31536000"
+	# Pulls are JSON that compresses about six times; on a 2G link a new
+	# device's first sync is then about four times as fast
+	# (docs/load-testing.md#slow-networks). The app's HTTP client asks for
+	# gzip and decompresses on its own.
+	encode zstd gzip
 }

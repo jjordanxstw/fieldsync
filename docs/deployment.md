@@ -57,7 +57,11 @@ curl https://sync.example.org/readyz   # {"status":"ready"}
 ```
 
 Caddy gets a certificate from Let's Encrypt on the first request and renews
-it on its own; certificates are kept in the `caddy-data` volume. The
+it on its own; certificates are kept in the `caddy-data` volume. It also
+compresses responses with gzip or zstd, which makes a new device's first
+sync about four times as fast on a 2G link
+([ADR 0016](adr/0016-compress-responses-at-the-proxy.md)); behind another
+proxy, turn compression on there. The
 server's port 8080 is then published on `127.0.0.1` only, so devices reach
 the server through Caddy alone. Build the app with
 `EXPO_PUBLIC_SYNC_URL=https://sync.example.org`. Use the same `$COMPOSE`
