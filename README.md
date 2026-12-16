@@ -16,6 +16,13 @@ changes when devices reconnect.
 > with short-lived tokens. It is still a portfolio project: see
 > [docs/deployment.md](docs/deployment.md) before any real use.
 
+![Three screens of the app: registering a patient, the patient list with an allergy conflict flagged, and the review screen with both values](docs/images/app.png)
+
+Registering a patient offline; the list after another tablet changed the
+same patient's allergies; and the review screen, where a health worker keeps
+one value or every item. Taken on an Android emulator syncing with the
+[Docker Compose stack](docs/deployment.md); all data is synthetic.
+
 ## Why
 
 Mobile health units visit villages where the network is slow or missing.
