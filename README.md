@@ -199,6 +199,12 @@ start Expo (use your computer's LAN address so a phone can reach it):
 EXPO_PUBLIC_SYNC_URL=http://192.168.1.10:8080 npm start
 ```
 
+On Windows, `npx expo run:android` can stop with `ninja: error: mkdir(...)`:
+React Native's native build creates paths longer than Windows' 260
+characters. Build the app on Linux or in WSL instead, for example in the
+`reactnativecommunity/react-native-android` container, and install the APK
+with `adb install`.
+
 The database on the device is encrypted with SQLCipher and a key kept in
 the platform keystore. Expo Go cannot load SQLCipher, so in Expo Go the app
 runs unencrypted and shows a warning; release builds refuse to run without
