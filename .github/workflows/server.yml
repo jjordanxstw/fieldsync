@@ -41,7 +41,7 @@ jobs:
           cache-dependency-path: |
             server/go.mod
             server/go.sum
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           version: v2.15.0
           working-directory: server
